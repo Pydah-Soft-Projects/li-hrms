@@ -702,6 +702,9 @@ exports.updateUser = async (req, res) => {
     const originalPhone = user.phone_number || '';
     const originalEmployeeId = user.employeeId || '';
     const originalDivisionMapping = JSON.parse(JSON.stringify(user.divisionMapping || []));
+    const originalProfileApprovalConfig = JSON.parse(
+      JSON.stringify(user.profileApprovalConfig || { allFields: true, allowedFields: [] })
+    );
 
     // Track if role changed for workspace update
     const roleChanged = role && role !== user.role;
@@ -745,10 +748,6 @@ exports.updateUser = async (req, res) => {
         allFields: profileApprovalConfig.allFields !== false,
         allowedFields: Array.isArray(profileApprovalConfig.allowedFields) ? profileApprovalConfig.allowedFields : [],
       };
-      diffs.profileApprovalConfig = {
-        to: user.profileApprovalConfig,
-      };
-      isAccessChange = true;
     }
 
     await user.save();
@@ -756,6 +755,20 @@ exports.updateUser = async (req, res) => {
     // Compute diffs for audit trail
     const diffs = {};
     let isAccessChange = false;
+
+    if (profileApprovalConfig !== undefined) {
+      const origAll = originalProfileApprovalConfig?.allFields !== false;
+      const origFields = originalProfileApprovalConfig?.allowedFields || [];
+      const newAll = user.profileApprovalConfig?.allFields !== false;
+      const newFields = user.profileApprovalConfig?.allowedFields || [];
+      if (origAll !== newAll || JSON.stringify(origFields) !== JSON.stringify(newFields)) {
+        diffs.profileApprovalConfig = {
+          from: originalProfileApprovalConfig,
+          to: user.profileApprovalConfig,
+        };
+        isAccessChange = true;
+      }
+    }
 
     if (role !== undefined && role !== originalRole) {
       diffs.role = { from: originalRole, to: role };
@@ -836,6 +849,13 @@ exports.updateUser = async (req, res) => {
     if (diffs.dataScope) {
       commentParts.push(`Data Scope: ${diffs.dataScope.from} → ${diffs.dataScope.to}`);
     }
+    if (diffs.profileApprovalConfig) {
+      commentParts.push(
+        diffs.profileApprovalConfig.to?.allFields
+          ? 'Profile approval: All fields'
+          : `Profile approval: ${diffs.profileApprovalConfig.to?.allowedFields?.length || 0} fields`
+      );
+    }
 
     const hasAnyFieldChange = Object.keys(diffs).length > 0;
     const auditComment = hasAnyFieldChange 
@@ -870,6 +890,7 @@ exports.updateUser = async (req, res) => {
           featureControl: featureControl !== undefined,
           customRoles: customRoles !== undefined,
           managedHolidayGroupIds: managedHolidayGroupIds !== undefined,
+          profileApprovalConfig: profileApprovalConfig !== undefined,
         },
         managedHolidayGroupIds: user.managedHolidayGroupIds || [],
       },
