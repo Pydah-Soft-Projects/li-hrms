@@ -185,6 +185,9 @@ const filterShiftsByEmployeeAttributes = (shiftConfigs, employeeGender, employee
     });
 
     if (groupMatches.length > 0) {
+      if (options && options.explicitGroupMatchedIds instanceof Set) {
+        groupMatches.forEach(config => options.explicitGroupMatchedIds.add(config.shiftId.toString()));
+      }
       return groupMatches.map(config => config.shiftId);
     }
   }
@@ -287,6 +290,8 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
     }
 
     const allCandidateShifts = new Map();
+    const explicitGroupMatchedIds = new Set();
+    const filterOptions = { ...options, explicitGroupMatchedIds };
     let rosteredShift = null;
     let rosterRecordId = null;
 
@@ -332,7 +337,7 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
               ds.department?.toString() === department_id.toString()
           );
           if (contextOverride && contextOverride.shifts?.length > 0) {
-            shiftIds = filterShiftsByEmployeeAttributes(contextOverride.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+            shiftIds = filterShiftsByEmployeeAttributes(contextOverride.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
           }
         }
 
@@ -342,13 +347,13 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
             dd => dd.division?.toString() === division_id.toString()
           );
           if (divisionDefault && divisionDefault.shifts?.length > 0) {
-            shiftIds = filterShiftsByEmployeeAttributes(divisionDefault.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+            shiftIds = filterShiftsByEmployeeAttributes(divisionDefault.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
           }
         }
 
         // Tier 4: Global designation shifts (fallback when division defaults not found or empty)
         if (shiftIds.length === 0 && desig.shifts?.length > 0) {
-          shiftIds = filterShiftsByEmployeeAttributes(desig.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+          shiftIds = filterShiftsByEmployeeAttributes(desig.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
         }
 
         if (shiftIds.length > 0) {
@@ -377,13 +382,13 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
             dd => dd.division?.toString() === division_id.toString()
           );
           if (divDeptDefault && divDeptDefault.shifts?.length > 0) {
-            deptShiftIds = filterShiftsByEmployeeAttributes(divDeptDefault.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+            deptShiftIds = filterShiftsByEmployeeAttributes(divDeptDefault.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
           }
         }
 
         // 3b. Direct department shifts (fallback when division defaults not found or empty)
         if (deptShiftIds.length === 0 && dept.shifts?.length > 0) {
-          deptShiftIds = filterShiftsByEmployeeAttributes(dept.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+          deptShiftIds = filterShiftsByEmployeeAttributes(dept.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
         }
 
         if (deptShiftIds.length > 0) {
@@ -406,7 +411,7 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
       }
 
       if (division && division.shifts && division.shifts.length > 0) {
-        const filteredDivisionShifts = filterShiftsByEmployeeAttributes(division.shifts, employeeGender, employeeGroupId, groupingEnabled, options);
+        const filteredDivisionShifts = filterShiftsByEmployeeAttributes(division.shifts, employeeGender, employeeGroupId, groupingEnabled, filterOptions);
         const divisionShifts = await Shift.find({ _id: { $in: filteredDivisionShifts }, isActive: true });
         divisionShifts.forEach(s => {
           s.sourcePriority = 4; // Division Priority
@@ -437,8 +442,18 @@ const getShiftsForEmployee = async (employeeNumber, date, options = {}) => {
     }
 
     let finalShifts = Array.from(allCandidateShifts.values());
-    if (allowedGroupDurations && allowedGroupDurations.length > 0 && !rosteredShift) {
-      const durationFiltered = finalShifts.filter(s => allowedGroupDurations.includes(Number(s.duration)));
+    finalShifts.forEach(s => {
+      s.matchedByEmployeeGroup = explicitGroupMatchedIds.has(s._id.toString());
+    });
+    if (
+      !options.forManualAssignment &&
+      allowedGroupDurations &&
+      allowedGroupDurations.length > 0 &&
+      !rosteredShift
+    ) {
+      const durationFiltered = finalShifts.filter(
+        s => s.matchedByEmployeeGroup || allowedGroupDurations.includes(Number(s.duration))
+      );
       if (durationFiltered.length > 0) {
         finalShifts = durationFiltered;
       }

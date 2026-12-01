@@ -613,7 +613,9 @@ async function processMultiShiftAttendance(employeeNumber, date, rawLogs, genera
                     const groupName = employee?.employee_group_id?.name || employee?.employee_group_id?.code || '';
                     const allowedDurations = parseAllowedDurationsFromGroupName(groupName);
                     if (allowedDurations && allowedDurations.length > 0) {
-                        const groupFiltered = shiftsList.filter(s => allowedDurations.includes(Number(s.duration)));
+                        const groupFiltered = shiftsList.filter(
+                            s => s.matchedByEmployeeGroup || allowedDurations.includes(Number(s.duration))
+                        );
                         if (groupFiltered.length > 0) {
                             shiftsList = groupFiltered;
                         }
