@@ -2228,9 +2228,12 @@ exports.getPayrollRecords = async (req, res) => {
     }
 
     const pageNum = Math.max(1, parseInt(page, 10) || 1);
+    const parsedLimit = parseInt(limit, 10);
     const pageLimit = isSelfOnly
-      ? Math.min(Math.max(parseInt(limit, 10) || 6, 1), 50)
-      : Math.min(Math.max(parseInt(limit, 10) || 1000, 1), 1000);
+      ? Math.min(Math.max(parsedLimit || 6, 1), 50)
+      : Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? parsedLimit
+        : 0;
     const skip = isSelfOnly ? (pageNum - 1) * pageLimit : 0;
 
     const totalCount = await PayrollRecord.countDocuments(query);
@@ -2253,7 +2256,7 @@ exports.getPayrollRecords = async (req, res) => {
 
     if (isSelfOnly) {
       payrollQuery = payrollQuery.skip(skip).limit(pageLimit);
-    } else {
+    } else if (pageLimit > 0) {
       payrollQuery = payrollQuery.limit(pageLimit);
     }
 
