@@ -118,6 +118,7 @@ function detectAndPairSecurityShifts(rawLogs, date, maxShifts = 3) {
 
   const MAX_SAME_DAY_SHIFT_WINDOW_MS = 13 * 60 * 60 * 1000; // 13 hours maximum for same-day shifts
   const MAX_OVERNIGHT_SHIFT_WINDOW_MS = 15 * 60 * 60 * 1000; // 15 hours maximum for overnight shifts
+  const MAX_DOUBLE_SHIFT_WINDOW_MS = 19 * 60 * 60 * 1000;    // 19 hours maximum for continuous double shifts (e.g. B+C)
   const MIN_SHIFT_GAP_MS = 3.5 * 60 * 60 * 1000;    // 3.5 hours minimum gap for a distinct exit
 
   const cleanLogs = deduplicatePunches(rawLogs, 15);
@@ -152,10 +153,29 @@ function detectAndPairSecurityShifts(rawLogs, date, maxShifts = 3) {
       }
     }
 
-    // 0c. Explicit OUT punch (e.g. morning checkout from night duty) cannot start a daytime shift
-    if (isPunchOut(curPunch) && !isPunchIn(curPunch)) {
-      pIdx += 1;
-      continue;
+    // 0c. Explicit OUT punch (e.g. morning checkout from night duty) cannot start a daytime shift,
+    // unless there is no nearby IN punch and a later same-day OUT punch forms a valid shift window
+    // (handles devices/users recording CHECK-OUT at both shift entry and exit).
+    const isExplicitOutOnly = isPunchOut(curPunch) && !isPunchIn(curPunch);
+    if (isExplicitOutOnly) {
+      const hasNearbyIn = dayPunches.some((cand, idx) => {
+        if (idx <= pIdx) return false;
+        const candId = cand._id?.toString() || cand.id;
+        if (usedPunchIds.has(candId)) return false;
+        const diffMs = new Date(cand.timestamp).getTime() - curMs;
+        return diffMs >= 0 && diffMs < MIN_SHIFT_GAP_MS && isPunchIn(cand);
+      });
+      const hasSameDayOutPair = !hasNearbyIn && dayPunches.some((cand, idx) => {
+        if (idx <= pIdx) return false;
+        const candId = cand._id?.toString() || cand.id;
+        if (usedPunchIds.has(candId)) return false;
+        const diffMs = new Date(cand.timestamp).getTime() - curMs;
+        return diffMs >= MIN_SHIFT_GAP_MS && diffMs <= MAX_SAME_DAY_SHIFT_WINDOW_MS && isPunchOut(cand) && !isPunchIn(cand);
+      });
+      if (!hasSameDayOutPair) {
+        pIdx += 1;
+        continue;
+      }
     }
 
     // 1. Check if there is a later punch on the SAME calendar date
@@ -164,6 +184,9 @@ function detectAndPairSecurityShifts(rawLogs, date, maxShifts = 3) {
       const cand = dayPunches[j];
       const candId = cand._id?.toString() || cand.id;
       if (!usedPunchIds.has(candId)) {
+        if (isExplicitOutOnly && !(isPunchOut(cand) && !isPunchIn(cand))) {
+          continue;
+        }
         const candMs = new Date(cand.timestamp).getTime();
         const diffMs = candMs - curMs;
         if (diffMs >= MIN_SHIFT_GAP_MS && diffMs <= MAX_SAME_DAY_SHIFT_WINDOW_MS) {
@@ -243,13 +266,28 @@ function detectAndPairSecurityShifts(rawLogs, date, maxShifts = 3) {
       }
     }
 
-    // 3. Check for any explicit OUT punch later within 13 hours
-    const explicitOut = cleanLogs.find(p => {
+    // 3. Check for any explicit OUT punch later within 13 hours (or up to 19h for continuous double shifts without intermediate IN)
+    let explicitOut = cleanLogs.find(p => {
       if (!isPunchOut(p)) return false;
       const pMs = new Date(p.timestamp).getTime();
       const diffMs = pMs - curMs;
       return diffMs > 0 && diffMs <= MAX_SAME_DAY_SHIFT_WINDOW_MS && !usedPunchIds.has(p._id?.toString() || p.id);
     });
+
+    if (!explicitOut && !isExplicitOutOnly) {
+      explicitOut = cleanLogs.find(p => {
+        if (!isPunchOut(p) || isPunchIn(p)) return false;
+        const pMs = new Date(p.timestamp).getTime();
+        const diffMs = pMs - curMs;
+        if (diffMs <= MAX_SAME_DAY_SHIFT_WINDOW_MS || diffMs > MAX_DOUBLE_SHIFT_WINDOW_MS) return false;
+        if (usedPunchIds.has(p._id?.toString() || p.id)) return false;
+        const hasIntermediateIn = cleanLogs.some(q => {
+          const qMs = new Date(q.timestamp).getTime();
+          return qMs > curMs && qMs < pMs && isPunchIn(q) && !usedPunchIds.has(q._id?.toString() || q.id);
+        });
+        return !hasIntermediateIn;
+      });
+    }
 
     if (explicitOut) {
       const diffMs = new Date(explicitOut.timestamp).getTime() - curMs;
@@ -265,6 +303,15 @@ function detectAndPairSecurityShifts(rawLogs, date, maxShifts = 3) {
       });
       usedPunchIds.add(curPunch._id?.toString() || curPunch.id);
       usedPunchIds.add(explicitOut._id?.toString() || explicitOut.id);
+
+      const explicitOutMs = new Date(explicitOut.timestamp).getTime();
+      cleanLogs.forEach(p => {
+        const pMs = new Date(p.timestamp).getTime();
+        if (Math.abs(pMs - explicitOutMs) <= 15 * 60 * 1000) {
+          usedPunchIds.add(p._id?.toString() || p.id);
+        }
+      });
+
       pIdx += 1;
       continue;
     }
@@ -476,6 +523,67 @@ function matchSecurityShiftByTime(inTimeUTC, outTimeUTC, shiftsList) {
 function resolveShiftDate(inTimeUTC, nominalDate, shift) {
   if (!isOvernightShift(shift)) return nominalDate;
   return toISTDateStr(inTimeUTC);
+}
+
+/**
+ * Split a continuous double shift (e.g. B-SECURITY + C-SECURITY with no intermediate punch)
+ * into two consecutive shift segments when total duration >= 14 hours.
+ */
+function expandContinuousDoubleShifts(pairedShifts, shiftsList) {
+  const expanded = [];
+  for (const rs of pairedShifts) {
+    const durMins = Number(rs.duration) || 0;
+    if (durMins < 14 * 60 || !rs.inTime || !rs.outTime || !shiftsList?.length) {
+      expanded.push(rs);
+      continue;
+    }
+
+    const firstShift = matchSecurityShiftByTime(rs.inTime, null, shiftsList);
+    if (!firstShift?.endTime) {
+      expanded.push(rs);
+      continue;
+    }
+
+    const inDateStr = toISTDateStr(rs.inTime);
+    const inMs = new Date(rs.inTime).getTime();
+    const outMs = new Date(rs.outTime).getTime();
+    let boundaryUTC = new Date(`${inDateStr}T${firstShift.endTime}:00+05:30`);
+    if (isOvernightShift(firstShift) || boundaryUTC.getTime() <= inMs) {
+      boundaryUTC = new Date(boundaryUTC.getTime() + 24 * 60 * 60 * 1000);
+    }
+
+    const firstMins = (boundaryUTC.getTime() - inMs) / 60000;
+    const remMins = (outMs - boundaryUTC.getTime()) / 60000;
+    if (firstMins < 210 || remMins < 210) {
+      expanded.push(rs);
+      continue;
+    }
+
+    const secondShift = matchSecurityShiftByTime(boundaryUTC, rs.outTime, shiftsList);
+    if (!secondShift || String(secondShift._id) === String(firstShift._id)) {
+      expanded.push(rs);
+      continue;
+    }
+
+    expanded.push({
+      ...rs,
+      outTime: boundaryUTC,
+      duration: Math.round(firstMins),
+      workingHours: Math.round((firstMins / 60) * 100) / 100,
+      matchedShift: firstShift,
+      isSplitShift: true,
+    });
+    expanded.push({
+      ...rs,
+      inTime: boundaryUTC,
+      outTime: rs.outTime,
+      duration: Math.round(remMins),
+      workingHours: Math.round((remMins / 60) * 100) / 100,
+      matchedShift: secondShift,
+      isSplitShift: true,
+    });
+  }
+  return expanded;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────── */
@@ -717,9 +825,10 @@ async function runSecurityDivisionAttendanceEngine(options = {}) {
       if (hasValidShifts && overrideWithThumbs) {
         // ═══ FULL PRESENT — paired shifts ════════════════════════════════════
         status = 'PRESENT';
+        const resolvedPairedShifts = expandContinuousDoubleShifts(validPairedShifts, shifts);
 
-        shiftData = validPairedShifts.map((rs, idx) => {
-          const shift = matchSecurityShiftByTime(rs.inTime, rs.outTime, shifts) || shiftCodeMap['A'] || shifts[0];
+        shiftData = resolvedPairedShifts.map((rs, idx) => {
+          const shift = rs.matchedShift || matchSecurityShiftByTime(rs.inTime, rs.outTime, shifts) || shiftCodeMap['A'] || shifts[0];
           const overnight = isOvernightShift(shift);
           const expH = shift?.duration || 8;
           const durMins = rs.duration ?? (expH * 60);
@@ -765,6 +874,7 @@ async function runSecurityDivisionAttendanceEngine(options = {}) {
             basePayable: shift?.payableShifts || 1,
             expectedHours: expH,
             extraHours: otH,
+            isSplitShift: Boolean(rs.isSplitShift),
           };
         });
 
@@ -1023,6 +1133,7 @@ module.exports = {
   isSecurityDivisionEmployee,
   isSecurityEmployeeNumber,
   detectAndPairSecurityShifts,
+  expandContinuousDoubleShifts,
   deduplicatePunches,
   isPunchIn,
   isPunchOut,
