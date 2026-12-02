@@ -74,16 +74,27 @@ async function runDryRun(monthNum, year, departmentId) {
       cycleInfo.month,
       cycleInfo.year
     );
+    const ledgerEL = await leaveRegisterYearLedgerService.getCurrentBalanceLedgerOnly(
+      emp._id,
+      'EL',
+      new Date()
+    );
 
     if (hasElCredit) {
       alreadyCredited++;
+      console.log(
+        `[DRY-RUN] ALREADY CREDITED: ${emp.emp_no} (${emp.employee_name}) | ledgerEL=${ledgerEL} | calcEligible=${elCalc.eligible} calcEL=${elCalc.elEarned}`
+      );
     } else if (elCalc.eligible && elCalc.elEarned > 0) {
       wouldCredit++;
       console.log(
-        `[DRY-RUN] WOULD CREDIT: ${emp.emp_no} (${emp.employee_name}) -> +${elCalc.elEarned} EL`
+        `[DRY-RUN] WOULD CREDIT: ${emp.emp_no} (${emp.employee_name}) -> +${elCalc.elEarned} EL | currentLedgerEL=${ledgerEL}`
       );
     } else {
       ineligible++;
+      console.log(
+        `[DRY-RUN] INELIGIBLE: ${emp.emp_no} (${emp.employee_name}) | ledgerEL=${ledgerEL} | eligible=${elCalc.eligible} elEarned=${elCalc.elEarned} reason="${elCalc.reason || ''}"`
+      );
     }
   }
 
