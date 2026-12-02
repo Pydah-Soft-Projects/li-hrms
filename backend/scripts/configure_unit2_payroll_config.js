@@ -93,7 +93,7 @@ async function main() {
   await mongoose.connect(uri);
   console.log('Connected to MongoDB');
 
-  const updated = await PayrollConfiguration.updateConfig(UNIT2_PAYROLL_CONFIG);
+  const updated = await PayrollConfiguration.upsert(UNIT2_PAYROLL_CONFIG);
   console.log(`PayrollConfiguration updated (enabled=${updated.enabled}, outputColumns=${updated.outputColumns.length})`);
 
   await mongoose.disconnect();
