@@ -14,6 +14,13 @@ import {
   type QualificationFieldConfig,
 } from '@/lib/qualificationProfile';
 import {
+  withQualificationLevelField,
+  normalizeQualificationRowForDisplay,
+  isQualificationNameField,
+  getQualificationSuggestionsForLevel,
+  rememberCustomQualificationForLevel,
+} from '@/lib/qualificationDisplay';
+import {
   WEEKDAY_LABELS,
   isLegacyWeekdayShiftFieldId,
   normalizeWeekdaySchedule,
@@ -1704,9 +1711,10 @@ export default function DynamicEmployeeForm({
       );
     }
 
-    const qualFields = (qualConfig.fields || [])
+    const baseQualFields = (qualConfig.fields || [])
       .filter((f) => f.isEnabled !== false && f.id !== 's_no')
       .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const qualFields = withQualificationLevelField(baseQualFields);
 
     if (qualFields.length === 0) {
       return null;
@@ -1741,7 +1749,8 @@ export default function DynamicEmployeeForm({
         ? [...rawQualifications]
         : [...defaultRowsToShow.map((r: any) => ({ ...r, isPreFilled: true })), ...applicantRowsToShow];
       if (!fullArray[qualIndex]) fullArray[qualIndex] = {};
-      fullArray[qualIndex] = { ...fullArray[qualIndex], [fieldId]: value };
+      const normalizedRow = normalizeQualificationRowForDisplay(fullArray[qualIndex], baseQualFields);
+      fullArray[qualIndex] = { ...normalizedRow, [fieldId]: value };
       if (qualIndex < defaultLen) fullArray[qualIndex].isPreFilled = true;
       else fullArray[qualIndex].isPreFilled = false;
       handleFieldChange('qualifications', fullArray);
@@ -1775,27 +1784,64 @@ export default function DynamicEmployeeForm({
       return <span className="text-slate-700 dark:text-slate-300">{display}</span>;
     };
 
+    const renderQualificationTextInput = (
+      field: QualificationsField,
+      rowData: Record<string, any>,
+      value: any,
+      error: string | undefined,
+      onChange: (val: string) => void,
+      listKey: string
+    ) => {
+      const isQualName = isQualificationNameField(field);
+      const suggestions = isQualName
+        ? getQualificationSuggestionsForLevel(rowData?.level, fullQualificationsForDisplay as any[], field.id)
+        : [];
+      const datalistId = isQualName && suggestions.length > 0 ? `qual-suggestions-${listKey}` : undefined;
+      return (
+        <>
+          <input
+            type="text"
+            value={value}
+            list={datalistId}
+            onChange={(e) => onChange(e.target.value)}
+            onBlur={(e) => {
+              if (isQualName) {
+                rememberCustomQualificationForLevel(rowData?.level, e.target.value);
+              }
+            }}
+            placeholder={field.placeholder || (isQualName ? 'Select or type qualification' : undefined)}
+            required={field.isRequired}
+            disabled={isViewMode}
+            className={inputCls(!!error)}
+          />
+          {datalistId && (
+            <datalist id={datalistId}>
+              {suggestions.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+          )}
+          {error && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
+        </>
+      );
+    };
+
     /** Renders a single table cell for a qualification field (no label – headers are static). S.No is read-only. */
     const renderQualificationCell = (field: QualificationsField, qualIndex: number, applicantRowIndex: number) => {
       if (excludeFields.includes(field.id)) return null;
-      const raw = qualifications[qualIndex]?.[field.id];
+      const normalizedRow = normalizeQualificationRowForDisplay(qualifications[qualIndex] || {}, baseQualFields);
+      const raw = normalizedRow?.[field.id];
       const value = field.type === 'boolean' ? !!raw : (raw ?? '');
       const error = errors[`qualifications[${qualIndex}].${field.id}`];
       switch (field.type) {
         case 'text':
-          return (
-            <>
-              <input
-                type="text"
-                value={value}
-                onChange={(e) => handleQualificationChange(applicantRowIndex, field.id, e.target.value)}
-                placeholder={field.placeholder}
-                required={field.isRequired}
-                disabled={isViewMode}
-                className={inputCls(!!error)}
-              />
-              {error && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
-            </>
+          return renderQualificationTextInput(
+            field,
+            normalizedRow,
+            value,
+            error,
+            (v) => handleQualificationChange(applicantRowIndex, field.id, v),
+            `app-${qualIndex}-${field.id}`
           );
         case 'textarea':
           return (
@@ -1961,7 +2007,7 @@ export default function DynamicEmployeeForm({
     /** Renders an editable cell by global qualIndex (used for empty cells in default/pre-filled rows). */
     const renderQualificationCellByQualIndex = (field: QualificationsField, qualIndex: number) => {
       if (excludeFields.includes(field.id)) return null;
-      const rowData = fullQualificationsForDisplay[qualIndex] || {};
+      const rowData = normalizeQualificationRowForDisplay(fullQualificationsForDisplay[qualIndex] || {}, baseQualFields);
       const raw = rowData[field.id];
       const value = field.type === 'boolean' ? !!raw : (raw ?? '');
       const error = errors[`qualifications[${qualIndex}].${field.id}`];
@@ -1969,20 +2015,7 @@ export default function DynamicEmployeeForm({
 
       switch (field.type) {
         case 'text':
-          return (
-            <>
-              <input
-                type="text"
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                placeholder={field.placeholder}
-                required={field.isRequired}
-                disabled={isViewMode}
-                className={inputCls(!!error)}
-              />
-              {error && <p className="mt-0.5 text-xs text-red-600 dark:text-red-400">{error}</p>}
-            </>
-          );
+          return renderQualificationTextInput(field, rowData, value, error, onChange, `def-${qualIndex}-${field.id}`);
         case 'textarea':
           return (
             <>
@@ -2126,8 +2159,9 @@ export default function DynamicEmployeeForm({
       if (field.id === 's_no') return true;
       if (field.id === 'certificate_submitted') return false; // always editable in application and edit
       const originalDefaultRows = qualConfig?.defaultRows ?? [];
-      const originalRow = originalDefaultRows[rowIndex] as Record<string, unknown> | undefined;
-      if (!originalRow) return false;
+      const rawOriginalRow = originalDefaultRows[rowIndex] as Record<string, unknown> | undefined;
+      if (!rawOriginalRow) return false;
+      const originalRow = normalizeQualificationRowForDisplay(rawOriginalRow, baseQualFields);
       const v = originalRow[field.id];
       if (v === undefined || v === null || v === '') return false;
       const type = (field.type || '').toLowerCase();
@@ -2208,7 +2242,9 @@ export default function DynamicEmployeeForm({
             </thead>
             <tbody>
               {/* Pre-filled rows: only cells with a value are read-only; empty cells are editable */}
-              {defaultRows.map((row: Record<string, unknown>, rowIndex: number) => (
+              {defaultRows.map((row: Record<string, unknown>, rowIndex: number) => {
+                const displayRow = normalizeQualificationRowForDisplay(row, baseQualFields);
+                return (
                 <tr key={`default-${rowIndex}`} className="border-b border-slate-100 bg-slate-50/50 dark:border-slate-700/50 dark:bg-slate-800/20">
                   <td className="px-2 py-1.5 text-slate-600 dark:text-slate-400">{rowIndex + 1}</td>
                   {qualFields.map((field) => (
@@ -2217,13 +2253,13 @@ export default function DynamicEmployeeForm({
                         field.id === 's_no' ? (
                           <span className="text-slate-600 dark:text-slate-400">{rowIndex + 1}</span>
                         ) : field.type === 'boolean' ? (
-                          <span className="text-slate-700 dark:text-slate-300">{row[field.id] ? 'Yes' : 'No'}</span>
-                        ) : field.type === 'date' && row[field.id] ? (
+                          <span className="text-slate-700 dark:text-slate-300">{displayRow[field.id] ? 'Yes' : 'No'}</span>
+                        ) : field.type === 'date' && displayRow[field.id] ? (
                           <span className="text-slate-700 dark:text-slate-300">
-                            {field.id === 'month_year_of_pass' ? String(row[field.id]).slice(0, 7) : String(row[field.id])}
+                            {field.id === 'month_year_of_pass' ? String(displayRow[field.id]).slice(0, 7) : String(displayRow[field.id])}
                           </span>
                         ) : (
-                          <span className="text-slate-700 dark:text-slate-300">{row[field.id] != null && row[field.id] !== '' ? String(row[field.id]) : '—'}</span>
+                          <span className="text-slate-700 dark:text-slate-300">{displayRow[field.id] != null && displayRow[field.id] !== '' ? String(displayRow[field.id]) : '—'}</span>
                         )
                       ) : (
                         renderQualificationCellByQualIndex(field, rowIndex)
@@ -2259,7 +2295,8 @@ export default function DynamicEmployeeForm({
                     </td>
                   )}
                 </tr>
-              ))}
+                );
+              })}
               {/* Applicant rows: editable */}
               {applicantRowsToShow.map((qual: any, index: number) => {
                 const qualIndex = qualIndexForApplicant(index);

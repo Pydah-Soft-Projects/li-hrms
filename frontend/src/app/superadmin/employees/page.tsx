@@ -25,6 +25,8 @@ import EmployeeExportDialog from '@/components/employee/EmployeeExportDialog';
 import { getEmployeeGroupedDynamicFieldValue, flattenEmployeeRecordForView, formatEmployeeFieldDisplay, formatSalaryFieldDisplay, getFieldAliases } from '@/lib/employeeDynamicFieldValue';
 import EmployeeFormGroupView from '@/components/employee/EmployeeFormGroupView';
 import { resolveEmployeeOrgRefName } from '@/lib/employeeListDisplay';
+import { getEmployeeLeftTypeLabel } from '@/lib/employeeLeftType';
+import { withQualificationLevelField, normalizeQualificationRowForDisplay } from '@/lib/qualificationDisplay';
 import { pickChangedEmployeeFields, qualificationsChanged } from '@/lib/pickChangedEmployeeFields';
 import {
   mapApplicationToViewEmployee,
@@ -6789,7 +6791,7 @@ export default function EmployeesPage() {
                 <div className="mb-6 flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div>
-                      <div className="mb-1 flex items-center gap-3">
+                      <div className="mb-1 flex flex-wrap items-center gap-2.5">
                         <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
                           {selectedApplication ? 'Proposed' : 'Gross'}: {formatSalaryFieldDisplay(viewingEmployee)}
                         </span>
@@ -6801,6 +6803,14 @@ export default function EmployeesPage() {
                           : 'inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-400'}>
                           {viewingEmployee.is_active !== false ? 'Active' : 'Inactive'}
                         </span>
+                        {(() => {
+                          const leftType = getEmployeeLeftTypeLabel(viewingEmployee);
+                          return leftType ? (
+                            <span className="inline-flex rounded-full bg-orange-100 px-2.5 py-1 text-xs font-semibold text-orange-700 dark:bg-orange-900/30 dark:text-orange-300">
+                              Left: {leftType}
+                            </span>
+                          ) : null;
+                        })()}
                       </div>
                       <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-100">
                         {viewingEmployee.employee_name}
@@ -7240,7 +7250,8 @@ export default function EmployeesPage() {
                                 return <p className="text-sm font-medium text-slate-900 dark:text-slate-100">-</p>;
                               }
                               if (Array.isArray(quals)) {
-                                const qualFields = (viewingQualConfig?.fields || formSettings?.qualifications?.fields || []).filter((f: any) => f.isEnabled !== false).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+                                const baseQualFields = (viewingQualConfig?.fields || formSettings?.qualifications?.fields || []).filter((f: any) => f.isEnabled !== false).sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0));
+                                const qualFields = withQualificationLevelField(baseQualFields);
                                 return (
                                   <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                                     <table className="w-full text-left text-xs">
@@ -7255,10 +7266,11 @@ export default function EmployeesPage() {
                                       </thead>
                                       <tbody>
                                         {quals.map((qual: any, idx: number) => {
+                                          const normalizedQual = normalizeQualificationRowForDisplay(qual, baseQualFields);
                                           return (
                                             <tr key={idx} className="border-b border-slate-100 dark:border-slate-700/50">
                                               {qualFields.map((f: any) => {
-                                                const val = qual[f.id] ?? qual[f.label];
+                                                const val = normalizedQual[f.id] ?? normalizedQual[f.label];
                                                 const display = val != null && val !== '' ? (f.type === 'boolean' ? (val ? 'Yes' : 'No') : String(val)) : '—';
                                                 return (
                                                   <td key={f.id} className="px-2 py-1.5 text-slate-700 dark:text-slate-300">
