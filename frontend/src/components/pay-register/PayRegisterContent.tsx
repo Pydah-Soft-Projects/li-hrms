@@ -5,6 +5,7 @@ import { flushSync } from 'react-dom';
 import { useRouter } from "next/navigation";
 import Link from 'next/link';
 import { parseFile } from '@/lib/bulkUpload';
+import { resolvePresentExportCode } from '@/lib/attendanceCompleteDayCellText';
 import { resolveEmployeeListDisplayParts } from '@/lib/employeeListDisplay';
 import {
   DEFAULT_QUALIFICATION_STATUS_OPTIONS,
@@ -314,6 +315,8 @@ interface Shift {
   _id: string;
   name: string;
   payableShifts: number;
+  startTime?: string;
+  endTime?: string;
 }
 
 type TableType = 'all' | 'present' | 'absent' | 'leaves' | 'od' | 'ot' | 'extraHours' | 'shifts';
@@ -357,6 +360,7 @@ export function PayRegisterContent({
   const [loadingSyncLockedList, setLoadingSyncLockedList] = useState(false);
   const [savingSummaryLock, setSavingSummaryLock] = useState(false);
   const [shifts, setShifts] = useState<Shift[]>([]);
+  const shiftByIdMap = useMemo(() => new Map(shifts.map((s) => [s._id, s])), [shifts]);
   const [activeTable, setActiveTable] = useState<TableType>('all');
   const [contribHighlight, setContribHighlight] = useState<{
     prId: string;
@@ -1552,7 +1556,10 @@ export function PayRegisterContent({
     }
     if (record.status === 'leave') return 'L';
     if (record.status === 'od') return 'OD';
-    if (record.status === 'present') return 'P';
+    if (record.status === 'present') {
+      const matchedShift = record.shiftId ? shiftByIdMap.get(String(record.shiftId)) : undefined;
+      return resolvePresentExportCode(matchedShift ? { ...record, shiftId: matchedShift } : record);
+    }
     if (record.status === 'absent') return 'A';
     if (record.status === 'holiday') return 'H';
     if (record.status === 'week_off') return 'WO';
