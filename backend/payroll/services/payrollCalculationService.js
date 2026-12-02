@@ -192,6 +192,8 @@ async function calculatePayroll(employeeId, month, userId) {
     }
 
     const departmentId = employee.department_id?._id || employee.department_id;
+    const divisionId = employee.division_id?._id || employee.division_id || null;
+    const divisionIdStr = divisionId ? divisionId.toString() : null;
     if (!departmentId) {
       throw new Error('Employee department not found');
     }
@@ -267,7 +269,7 @@ async function calculatePayroll(employeeId, month, userId) {
     const otPayResult = await otPayService.calculateOTPay(
       attendanceSummary.totalOTHours || 0,
       departmentId.toString(),
-      employee.division_id?.toString() || null,
+      divisionIdStr,
       {
         employee,
         totalDaysInMonth: attendanceSummary.totalDaysInMonth,
@@ -288,7 +290,7 @@ async function calculatePayroll(employeeId, month, userId) {
       null,
       false,
       attendanceDataForProration,
-      employee.division_id?.toString() || null
+      divisionIdStr
     );
     console.log(`Allowances (Basic Base): ${allowances.length} items`);
     allowances.forEach((allow, idx) => {
@@ -311,7 +313,7 @@ async function calculatePayroll(employeeId, month, userId) {
       grossSalary,
       true,
       attendanceDataForProration,
-      employee.division_id?.toString() || null
+      divisionIdStr
     );
     console.log(`Allowances (Gross Base): ${allowancesWithGrossBase.length} items`);
     allowancesWithGrossBase.forEach((allow, idx) => {
@@ -378,14 +380,14 @@ async function calculatePayroll(employeeId, month, userId) {
 
     // 7a. Attendance Deduction (late/early + permission handled in 7b; absent extra = absent_days * (lop_days_per_absent - 1) when enable_absent_deduction)
     const totalAbsentDays = modifiedAttendanceSummary.totalAbsentDays ?? attendanceSummary.totalAbsentDays ?? 0;
-    const absentSettings = await getAbsentDeductionSettings(departmentId.toString(), employee.division_id?.toString() || null);
+    const absentSettings = await getAbsentDeductionSettings(departmentId.toString(), divisionIdStr);
     console.log('\n--- 7a. Attendance Deduction ---');
     const attendanceDeductionResult = await deductionService.calculateAttendanceDeduction(
       employeeId,
       month,
       departmentId.toString(),
       basicPayResult.perDayBasicPay,
-      employee.division_id?.toString() || null,
+      divisionIdStr,
       {
         absentDays: totalAbsentDays,
         enableAbsentDeduction: absentSettings.enableAbsentDeduction,
@@ -413,7 +415,7 @@ async function calculatePayroll(employeeId, month, userId) {
       month,
       departmentId.toString(),
       basicPayResult.perDayBasicPay,
-      employee.division_id?.toString() || null,
+      divisionIdStr,
       { employee }
     );
     console.log('Permission Deduction Result:', JSON.stringify(permissionDeductionResult, null, 2));
@@ -457,7 +459,7 @@ async function calculatePayroll(employeeId, month, userId) {
       basicPayResult.basicPay,
       grossSalary, // Pass gross salary for percentage-gross deductions
       attendanceDataForProration,
-      employee.division_id?.toString() || null
+      divisionIdStr
     );
 
     console.log(`\nTotal Other Deductions Found: ${allOtherDeductions.length} items`);
@@ -603,7 +605,7 @@ async function calculatePayroll(employeeId, month, userId) {
     // Step 12: Get settings snapshot for audit
     const otSettings = await otPayService.getResolvedOTSettings(
       departmentId.toString(),
-      employee.division_id?.toString?.() || null,
+      divisionIdStr,
       employee
     );
     const permissionRules = await deductionService.getResolvedPermissionDeductionRules(departmentId.toString(), employee.division_id);
@@ -1121,7 +1123,7 @@ async function calculatePayrollNew(employeeId, month, userId, options = { source
     const otPayResult = await otPayService.calculateOTPay(
       attendanceSummary.totalOTHours || 0,
       departmentId.toString(),
-      employee.division_id?.toString() || null,
+      divisionId ? divisionId.toString() : null,
       {
         employee,
         totalDaysInMonth: attendanceSummary.totalDaysInMonth,
