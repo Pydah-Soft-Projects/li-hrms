@@ -1423,6 +1423,9 @@ exports.updateOD = async (req, res) => {
       req.body.odEndTime = null;
     }
 
+    const origFromStr = od.fromDate ? extractISTComponents(od.fromDate).dateStr : null;
+    const origToStr = od.toDate ? extractISTComponents(od.toDate).dateStr : null;
+
     // Track changes (max 2-3 changes)
     const changes = [];
     allowedUpdates.forEach((field) => {
@@ -1484,6 +1487,39 @@ exports.updateOD = async (req, res) => {
         od[field] = newValue;
       }
     });
+
+    // Block updating an OD to a date that has a single punch (applies to all users)
+    const newFromStr = od.fromDate ? extractISTComponents(od.fromDate).dateStr : null;
+    const newToStr = od.toDate ? extractISTComponents(od.toDate).dateStr : null;
+    if (newFromStr && newToStr && (newFromStr !== origFromStr || newToStr !== origToStr)) {
+      const { dailyHasShiftLevelIn, dailyHasShiftLevelOut } = require('../../attendance/utils/attendanceHalfPresence');
+      const { eachDateStrInRange } = require('../../shared/utils/leaveDayRangeUtils');
+      const datesToCheck = eachDateStrInRange(newFromStr, newToStr);
+      const empNoUpper = String(od.emp_no || '').toUpperCase();
+
+      for (const dStr of datesToCheck) {
+        const dDaily = await AttendanceDaily.findOne({
+          employeeNumber: empNoUpper,
+          date: dStr,
+        }).select('status shifts inTime outTime');
+
+        if (dDaily) {
+          const hasIn = dailyHasShiftLevelIn(dDaily);
+          const hasOut = dailyHasShiftLevelOut(dDaily);
+          const isNullPunches = !hasIn && !hasOut;
+          const isTwoPunches = hasIn && hasOut;
+          const isSinglePunchIn = hasIn && !hasOut;
+          const isSinglePunch = !isNullPunches && !isTwoPunches;
+
+          if (isSinglePunchIn || isSinglePunch) {
+            return res.status(400).json({
+              success: false,
+              error: `Cannot update OD to ${dStr}. There is a single punch (${isSinglePunchIn ? 'IN only' : 'single punch'}) recorded on this day, so the system cannot give access to apply or update OD on this date.`,
+            });
+          }
+        }
+      }
+    }
 
     // Add changes to history (keep only last 2-3 changes)
     if (changes.length > 0) {

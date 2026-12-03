@@ -694,7 +694,7 @@ exports.applyLeave = async (req, res) => {
       });
     }
 
-    // CL balance is validated on the frontend only; backend does not enforce balance check here.
+    // Type-specific monthly cap, register slot credits, and available balance are all enforced above by assertWithinMonthlyApplicationCap.
 
     // Enforce minGapBetweenLeaves from leave settings (gap between approved leaves and this request)
     const minGap = leavePolicy.minGapBetweenLeaves;
@@ -1274,12 +1274,18 @@ exports.updateLeave = async (req, res) => {
       affectsMonthlyApply &&
       monthlyApplicationCapService.CAP_COUNT_STATUSES.includes(String(leave.status))
     ) {
+      const existingApprovedSameTypeDays =
+        originalApprovedSnapshot.status === 'approved' &&
+        String(originalApprovedSnapshot.leaveType || '').toUpperCase() ===
+          String(leave.leaveType || '').toUpperCase()
+          ? originalApprovedSnapshot.numberOfDays
+          : 0;
       const capCheck = await monthlyApplicationCapService.assertWithinMonthlyApplicationCap(
         leave.employeeId,
         leave.fromDate,
         leave.leaveType,
         leave.numberOfDays,
-        { excludeLeaveId: leave._id }
+        { excludeLeaveId: leave._id, existingApprovedSameTypeDays }
       );
       if (!capCheck.ok) {
         return res.status(400).json({

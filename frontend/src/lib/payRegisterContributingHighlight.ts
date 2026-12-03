@@ -2,6 +2,8 @@
  * Pay register: monthly summary → day-cell highlights (mirror workspace attendance UX).
  */
 
+import { normalizeToISTYmd } from './istDate';
+
 export type PayRegisterContribKey =
   | 'present'
   | 'leaves'
@@ -322,23 +324,77 @@ export function buildPayRegisterContribDateMap(
   return map;
 }
 
+type EmploymentBoundsInput = {
+  doj?: string | Date | null;
+  leftDate?: string | Date | null;
+  employeeId?: { doj?: string | Date | null; leftDate?: string | Date | null } | string | null;
+};
+
+function resolveEmploymentBoundYmds(pr?: EmploymentBoundsInput | null): {
+  dojStr: string | null;
+  leftDateStr: string | null;
+} {
+  const empObj =
+    pr?.employeeId && typeof pr.employeeId === 'object' ? pr.employeeId : null;
+  const rawDoj = empObj?.doj ?? pr?.doj ?? null;
+  const rawLeft = empObj?.leftDate ?? pr?.leftDate ?? null;
+  return {
+    dojStr: rawDoj ? normalizeToISTYmd(rawDoj) : null,
+    leftDateStr: rawLeft ? normalizeToISTYmd(rawLeft) : null,
+  };
+}
+
+function isDateWithinEmploymentBounds(
+  dateStr: string,
+  dojStr: string | null,
+  leftDateStr: string | null
+): boolean {
+  const ymd = String(dateStr || '').slice(0, 10);
+  if (!ymd) return false;
+  if (dojStr && ymd < dojStr) return false;
+  if (leftDateStr && ymd > leftDateStr) return false;
+  return true;
+}
+
+function filterContribMapByEmploymentBounds(
+  map: Map<string, { value: number; label: string }>,
+  dojStr: string | null,
+  leftDateStr: string | null
+): Map<string, { value: number; label: string }> {
+  if (!dojStr && !leftDateStr) return map;
+  const filtered = new Map<string, { value: number; label: string }>();
+  map.forEach((v, k) => {
+    if (isDateWithinEmploymentBounds(k, dojStr, leftDateStr)) {
+      filtered.set(k, v);
+    }
+  });
+  return filtered;
+}
+
 export function resolvePayRegisterContribMap(
   pr:
-    | {
+    | ({
         contributingDates?: Partial<
           Record<PayRegisterContribKey, Array<string | { date: string; value?: number; label?: string }>>
         >;
         dailyRecords?: PayRegisterContribDailyRecord[] | null;
-      }
+      } & EmploymentBoundsInput)
     | null
     | undefined,
   keys: readonly PayRegisterContribKey[]
 ): { map: Map<string, { value: number; label: string }>; usedDailyGridFallback: boolean } {
-  const fromApi = buildPayRegisterContribDateMap(pr?.contributingDates, keys);
+  const { dojStr, leftDateStr } = resolveEmploymentBoundYmds(pr);
+  const fromApi = filterContribMapByEmploymentBounds(
+    buildPayRegisterContribDateMap(pr?.contributingDates, keys),
+    dojStr,
+    leftDateStr
+  );
   if (fromApi.size > 0) {
     return { map: fromApi, usedDailyGridFallback: false };
   }
-  const daily = pr?.dailyRecords ?? [];
+  const daily = (pr?.dailyRecords ?? []).filter((r) =>
+    isDateWithinEmploymentBounds(r.date, dojStr, leftDateStr)
+  );
   const rebuilt = rebuildContributingDatesFromDailyRecords(daily);
   return {
     map: buildPayRegisterContribDateMap(rebuilt, keys),

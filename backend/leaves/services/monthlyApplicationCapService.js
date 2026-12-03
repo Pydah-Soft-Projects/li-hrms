@@ -8,6 +8,7 @@ const Leave = require('../model/Leave');
 const LeaveSplit = require('../model/LeaveSplit');
 const LeavePolicySettings = require('../../settings/model/LeavePolicySettings');
 const LeaveRegisterYear = require('../model/LeaveRegisterYear');
+const Employee = require('../../employees/model/Employee');
 const dateCycleService = require('./dateCycleService');
 const { extractISTComponents } = require('../../shared/utils/dateUtils');
 
@@ -264,15 +265,18 @@ async function getRegisterClApplicationCap(employeeId, fromDate, policy) {
  */
 async function assertWithinMonthlyApplicationCap(employeeId, fromDate, leaveType, numberOfDays, options = {}) {
   const excludeLeaveId = options.excludeLeaveId;
+  const existingApprovedSameTypeDays = Math.max(0, Number(options.existingApprovedSameTypeDays) || 0);
   const policy = await LeavePolicySettings.getSettings();
   const requestedType = String(leaveType || '').toUpperCase();
   const typeCap = getConfiguredMonthlyTypeCap(policy, requestedType);
   const perTypeCapActive = Number.isFinite(typeCap) && typeCap > 0;
+  const isRegisterTracked = ['CL', 'CCL', 'EL'].includes(requestedType);
 
   const fromForPeriod = parseFromDateForPeriod(fromDate);
   const periodInfo = await dateCycleService.getPeriodInfo(fromForPeriod);
   const start = periodInfo.payrollCycle.startDate;
   const end = periodInfo.payrollCycle.endDate;
+  const pc = periodInfo.payrollCycle;
 
   const overlapLeavesQuery = {
     employeeId,
@@ -283,22 +287,105 @@ async function assertWithinMonthlyApplicationCap(employeeId, fromDate, leaveType
   };
 
   const addForPerType = Math.max(0, Number(numberOfDays) || 0);
+  let usedTowardTypeCap = 0;
 
-  if (perTypeCapActive && addForPerType > 0) {
+  if ((perTypeCapActive || isRegisterTracked) && addForPerType > 0) {
     const existing = await Leave.find(overlapLeavesQuery)
       .select('leaveType numberOfDays splitStatus fromDate toDate')
       .lean();
 
-    let usedTowardTypeCap = 0;
     for (const row of existing) {
       if (excludeLeaveId && String(row._id) === String(excludeLeaveId)) continue;
       usedTowardTypeCap += await sumLeaveTypeDaysForLeaveInPeriod(row, requestedType, start, end);
     }
+  }
 
+  if (perTypeCapActive && addForPerType > 0) {
     if (usedTowardTypeCap + addForPerType > typeCap) {
       return {
         ok: false,
         error: `${requestedType} payroll-period cap is ${typeCap} day(s). ${requestedType} days already counting (pending + approved): ${usedTowardTypeCap}; this request: ${addForPerType}.`,
+      };
+    }
+  }
+
+  if (isRegisterTracked && addForPerType > 0) {
+    const fy = await dateCycleService.getFinancialYearForDate(fromForPeriod);
+    const doc = await LeaveRegisterYear.findOne({ employeeId, financialYear: fy.name }).lean();
+    const slot = doc?.months?.find(
+      (m) =>
+        Number(m.payrollCycleMonth) === Number(pc.month) &&
+        Number(m.payrollCycleYear) === Number(pc.year)
+    );
+
+    if (slot?.payPeriodStart) {
+      if (requestedType === 'CL' && policy?.monthlyLeaveApplicationCap?.clCapFromLeaveRegisterYear !== false) {
+        const clSlotCredits = Math.max(0, Number(slot.clCredits) || 0);
+        if (usedTowardTypeCap + addForPerType > clSlotCredits) {
+          return {
+            ok: false,
+            error: `CL credits for this payroll period are ${clSlotCredits} day(s). CL days already counting (pending + approved): ${usedTowardTypeCap}; this request: ${addForPerType}.`,
+          };
+        }
+      } else if (requestedType === 'CCL') {
+        const cclSlotCredits = Math.max(0, Number(slot.compensatoryOffs) || 0);
+        if (usedTowardTypeCap + addForPerType > cclSlotCredits) {
+          return {
+            ok: false,
+            error: `CCL credits for this payroll period are ${cclSlotCredits} day(s). CCL days already counting (pending + approved): ${usedTowardTypeCap}; this request: ${addForPerType}.`,
+          };
+        }
+      } else if (requestedType === 'EL' && elCountsTowardMonthlyPool(policy)) {
+        const elSlotCredits = Math.max(0, Number(slot.elCredits) || 0);
+        if (usedTowardTypeCap + addForPerType > elSlotCredits) {
+          return {
+            ok: false,
+            error: `EL credits for this payroll period are ${elSlotCredits} day(s). EL days already counting (pending + approved): ${usedTowardTypeCap}; this request: ${addForPerType}.`,
+          };
+        }
+      }
+    }
+
+    let rawBalance = null;
+    if (doc) {
+      rawBalance =
+        requestedType === 'CL'
+          ? doc.casualBalance
+          : requestedType === 'CCL'
+            ? doc.compensatoryOffBalance
+            : doc.earnedLeaveBalance;
+    } else {
+      const emp = await Employee.findById(employeeId)
+        .select('casualLeaves compensatoryOffs earnedLeaves')
+        .lean();
+      rawBalance =
+        requestedType === 'CL'
+          ? emp?.casualLeaves
+          : requestedType === 'CCL'
+            ? emp?.compensatoryOffs
+            : emp?.earnedLeaves;
+    }
+    const numericBalance = Math.max(0, Number(rawBalance) || 0);
+
+    const pendingLeaves = await Leave.find({
+      employeeId,
+      isActive: true,
+      status: { $in: PENDING_PIPELINE_STATUSES },
+      leaveType: requestedType,
+    })
+      .select('_id numberOfDays')
+      .lean();
+    let pendingTotal = 0;
+    for (const p of pendingLeaves) {
+      if (excludeLeaveId && String(p._id) === String(excludeLeaveId)) continue;
+      pendingTotal += Math.max(0, Number(p.numberOfDays) || 0);
+    }
+
+    const availableBalance = numericBalance + existingApprovedSameTypeDays - pendingTotal;
+    if (addForPerType > availableBalance) {
+      return {
+        ok: false,
+        error: `Insufficient ${requestedType} balance. Available ${requestedType} balance: ${Math.max(0, availableBalance)} day(s); this request: ${addForPerType} day(s).`,
       };
     }
   }

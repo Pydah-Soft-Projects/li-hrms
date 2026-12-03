@@ -951,7 +951,7 @@ exports.getEmployeesWithPayRegister = async (req, res) => {
     });
 
     let employeeQueryExec = Employee.find(employeeQuery)
-      .select('_id employee_name emp_no department_id designation_id division_id leftDate leftReason qualificationStatus salaryStatus salaryOnHold salaryHoldReason salaryHeldAt')
+      .select('_id employee_name emp_no department_id designation_id division_id doj leftDate leftReason qualificationStatus salaryStatus salaryOnHold salaryHoldReason salaryHeldAt')
       .populate('department_id', 'name')
       .populate('division_id', 'name')
       .populate('designation_id', 'name')
@@ -1021,18 +1021,38 @@ exports.getEmployeesWithPayRegister = async (req, res) => {
       const payrollId = payrollMap.get(eId);
 
       if (existingPR) {
+        const rowStartDate = existingPR.startDate || startDate;
+        const rowEndDate = existingPR.endDate || endDate;
+        let totals = existingPR.totals;
+        if (withDailyRecords && Array.isArray(existingPR.dailyRecords) && (employee.doj || employee.leftDate)) {
+          const { dojStr, leftDateStr } = getEmploymentBoundaryDateStrs(employee);
+          const hasOutOfBoundsRecord = existingPR.dailyRecords.some((record) => {
+            const raw = record && record.date ? String(record.date).slice(0, 10) : null;
+            return raw ? !isDateWithinEmploymentBounds(raw, dojStr, leftDateStr) : false;
+          });
+          if (hasOutOfBoundsRecord) {
+            totals = filterPdfSummaryTotalsForEmploymentBounds(
+              existingPR.dailyRecords,
+              existingPR.totals,
+              rowStartDate,
+              rowEndDate,
+              employee
+            );
+          }
+        }
+
         return {
           _id: existingPR._id,
           employeeId: employee,
           emp_no: existingPR.emp_no,
           month: existingPR.month,
           status: existingPR.status,
-          totals: existingPR.totals,
+          totals,
           dailyRecords: withDailyRecords ? (existingPR.dailyRecords || []) : [],
           lastEditedAt: existingPR.lastEditedAt,
           payrollId: payrollId || null,
-          startDate: existingPR.startDate || startDate,
-          endDate: existingPR.endDate || endDate,
+          startDate: rowStartDate,
+          endDate: rowEndDate,
           totalDaysInMonth: existingPR.totalDaysInMonth || totalDays,
           summaryLocked: !!existingPR.summaryLocked,
           summaryLockedAt: existingPR.summaryLockedAt || null,
