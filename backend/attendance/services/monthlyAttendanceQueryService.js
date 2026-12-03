@@ -40,6 +40,14 @@ async function resolveMonthlyPeriod(targetYear, targetMonth, startDate, endDate)
   return { periodStartStr, periodEndStr, periodStart, periodEnd };
 }
 
+function parseIdFilter(value) {
+  if (!value) return [];
+  const raw = Array.isArray(value) ? value : String(value).split(',');
+  return raw
+    .map((v) => String(v || '').trim())
+    .filter((v) => v && v !== 'all');
+}
+
 function buildMonthlyEmployeeFilter(scopeFilter, query, periodStart, periodEnd) {
   const { search, divisionId, departmentId, designationId } = query;
   const rosterVisibility = buildLeftDuringPeriodOrClause(
@@ -48,8 +56,9 @@ function buildMonthlyEmployeeFilter(scopeFilter, query, periodStart, periodEnd) 
   );
 
   const extraClauses = [rosterVisibility];
-  if (search) {
-    const safeSearch = escapeRegex(search);
+  const trimmedSearch = typeof search === 'string' ? search.trim() : '';
+  if (trimmedSearch) {
+    const safeSearch = escapeRegex(trimmedSearch).replace(/\s+/g, '\\s+');
     extraClauses.push({
       $or: [
         { employee_name: { $regex: safeSearch, $options: 'i' } },
@@ -57,9 +66,26 @@ function buildMonthlyEmployeeFilter(scopeFilter, query, periodStart, periodEnd) 
       ],
     });
   }
-  if (divisionId) extraClauses.push({ division_id: divisionId });
-  if (departmentId) extraClauses.push({ department_id: departmentId });
-  if (designationId) extraClauses.push({ designation_id: designationId });
+  const divisionIds = parseIdFilter(divisionId);
+  if (divisionIds.length === 1) {
+    extraClauses.push({ division_id: divisionIds[0] });
+  } else if (divisionIds.length > 1) {
+    extraClauses.push({ division_id: { $in: divisionIds } });
+  }
+
+  const departmentIds = parseIdFilter(departmentId);
+  if (departmentIds.length === 1) {
+    extraClauses.push({ department_id: departmentIds[0] });
+  } else if (departmentIds.length > 1) {
+    extraClauses.push({ department_id: { $in: departmentIds } });
+  }
+
+  const designationIds = parseIdFilter(designationId);
+  if (designationIds.length === 1) {
+    extraClauses.push({ designation_id: designationIds[0] });
+  } else if (designationIds.length > 1) {
+    extraClauses.push({ designation_id: { $in: designationIds } });
+  }
 
   return mergeScopeWithEmployeeClauses(scopeFilter, extraClauses);
 }

@@ -716,9 +716,13 @@ export default function AttendancePage() {
 
   const [designations, setDesignations] = useState<Designation[]>([]);
 
-  const [selectedDivision, setSelectedDivision] = useState<string>(initialUrl.division || '');
+  const [selectedDivision, setSelectedDivision] = useState<string[]>(() =>
+    initialUrl.division ? initialUrl.division.split(',').map((s) => s.trim()).filter(Boolean) : []
+  );
 
-  const [selectedDepartment, setSelectedDepartment] = useState<string>(initialUrl.dept || '');
+  const [selectedDepartment, setSelectedDepartment] = useState<string[]>(() =>
+    initialUrl.dept ? initialUrl.dept.split(',').map((s) => s.trim()).filter(Boolean) : []
+  );
 
   const [selectedDesignation, setSelectedDesignation] = useState<string>(initialUrl.designation || '');
 
@@ -737,7 +741,7 @@ export default function AttendancePage() {
   useEffect(() => {
     const t = setTimeout(() => {
       const q = searchQuery.trim();
-      setDebouncedSearch(q.length >= 2 ? q : '');
+      setDebouncedSearch(q.length >= 1 ? q : '');
     }, 400);
     return () => clearTimeout(t);
   }, [searchQuery]);
@@ -948,8 +952,8 @@ export default function AttendancePage() {
         ? { month: dateToAttendanceMonth(currentDate) }
         : {
             month: dateToAttendanceMonth(currentDate),
-            division: selectedDivision || undefined,
-            dept: selectedDepartment || undefined,
+            division: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+            dept: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
             designation: selectedDesignation || undefined,
             q: debouncedSearch || undefined,
             table: tableType !== 'complete' ? tableType : undefined,
@@ -1010,7 +1014,9 @@ export default function AttendancePage() {
     let cancelled = false;
     (async () => {
       const { resolveAttendanceProcessingModeForView } = await import('@/lib/resolveAttendanceProcessingMode');
-      const mode = await resolveAttendanceProcessingModeForView(selectedDivision || null);
+      const mode = await resolveAttendanceProcessingModeForView(
+        selectedDivision.length === 1 ? selectedDivision[0] : null
+      );
       if (!cancelled && mode) {
         setAttendanceProcessingMode(mode);
       }
@@ -1173,9 +1179,9 @@ export default function AttendancePage() {
 
   useEffect(() => {
 
-    if (selectedDepartment) {
+    if (selectedDepartment.length === 1) {
 
-      loadDesignations(selectedDepartment);
+      loadDesignations(selectedDepartment[0]);
 
     } else {
 
@@ -1324,7 +1330,7 @@ export default function AttendancePage() {
 
   useEffect(() => {
     // HR: search is applied on the server (debouncedSearch). Employee self-view: local filter only.
-    if (isEmployee && searchQuery.trim().length >= 2) {
+    if (isEmployee && searchQuery.trim().length >= 1) {
       const query = searchQuery.toLowerCase();
       setFilteredMonthlyData(
         sortByEmpNo(
@@ -1344,35 +1350,43 @@ export default function AttendancePage() {
   // Same logic as superadmin attendance / superadmin Leave–OD: prefer division.departments when present;
   // if that yields no rows in the loaded catalog, fall back to department ↔ division fields (incl. division_id).
   const filteredDepartmentOptions = useMemo(() => {
-    if (!selectedDivision) return departments;
+    if (selectedDivision.length === 0) return departments;
 
-    const selectedDiv = divisions.find((d: any) => String(d._id) === String(selectedDivision));
-    const nested = selectedDiv?.departments;
-    if (Array.isArray(nested) && nested.length > 0) {
-      const normalizedNested = nested
-        .map((x: any) => {
-          if (!x) return null;
+    const selectedDivSet = new Set(selectedDivision.map(String));
+    const collected = new Map<string, Department>();
+
+    selectedDivision.forEach((divId) => {
+      const selectedDiv = divisions.find((d: any) => String(d._id) === String(divId));
+      const nested = selectedDiv?.departments;
+      if (Array.isArray(nested) && nested.length > 0) {
+        nested.forEach((x: any) => {
+          if (!x) return;
           if (typeof x === 'string') {
             const fromCatalog = departments.find((d) => String(d._id) === String(x));
-            return fromCatalog || ({ _id: String(x), name: String(x) } as Department);
+            const deptObj = fromCatalog || ({ _id: String(x), name: String(x) } as Department);
+            collected.set(String(deptObj._id), deptObj);
+          } else {
+            collected.set(String(x._id), { _id: String(x._id), name: x.name || 'Department' } as Department);
           }
-          return { _id: String(x._id), name: x.name || 'Department' } as Department;
-        })
-        .filter(Boolean) as Department[];
-      if (normalizedNested.length > 0) return normalizedNested;
+        });
+      }
+    });
+
+    if (collected.size > 0) {
+      return Array.from(collected.values());
     }
 
     return departments.filter((d: Department) => {
       const deptDivisionId = d.division && typeof d.division === 'object' ? d.division._id : d.division;
-      if (deptDivisionId === selectedDivision) return true;
+      if (deptDivisionId && selectedDivSet.has(String(deptDivisionId))) return true;
       if (d.division_id != null) {
         const dDivId = typeof d.division_id === 'string' ? d.division_id : d.division_id?._id;
-        if (String(dDivId) === String(selectedDivision)) return true;
+        if (dDivId && selectedDivSet.has(String(dDivId))) return true;
       }
       if (Array.isArray(d.divisions) && d.divisions.length > 0) {
         return d.divisions.some((div: any) => {
           const divId = div && typeof div === 'object' ? div._id : div;
-          return String(divId) === String(selectedDivision);
+          return divId && selectedDivSet.has(String(divId));
         });
       }
       return false;
@@ -1380,9 +1394,11 @@ export default function AttendancePage() {
   }, [selectedDivision, divisions, departments]);
 
   useEffect(() => {
+    if (selectedDepartment.length === 0) return;
     const ids = new Set(filteredDepartmentOptions.map((d) => String(d._id)));
-    if (selectedDepartment && !ids.has(String(selectedDepartment))) {
-      setSelectedDepartment('');
+    const next = selectedDepartment.filter((id) => ids.has(String(id)));
+    if (next.length !== selectedDepartment.length) {
+      setSelectedDepartment(next);
       setSelectedDesignation('');
     }
   }, [filteredDepartmentOptions, selectedDepartment]);
@@ -1471,8 +1487,8 @@ export default function AttendancePage() {
         page: targetPage,
         limit,
         search: debouncedSearch,
-        divisionId: selectedDivision,
-        departmentId: selectedDepartment,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
         designationId: selectedDesignation,
         startDate: cycleDates.startDate || undefined,
         endDate: cycleDates.endDate || undefined,
@@ -1547,7 +1563,7 @@ export default function AttendancePage() {
 
           // Apply filters
 
-          if (selectedDepartment && item.employee.department?._id !== selectedDepartment) return;
+          if (selectedDepartment.length > 0 && !selectedDepartment.includes(String(item.employee.department?._id || ''))) return;
 
           if (selectedDesignation && item.employee.designation?._id !== selectedDesignation) return;
 
@@ -2009,8 +2025,8 @@ export default function AttendancePage() {
           page,
           limit,
           search: debouncedSearch,
-          divisionId: selectedDivision,
-          departmentId: selectedDepartment,
+          divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+          departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
           designationId: selectedDesignation,
           startDate: cycleDates.startDate || undefined,
           endDate: cycleDates.endDate || undefined,
@@ -2982,8 +2998,8 @@ export default function AttendancePage() {
         year: String(year),
         month: String(month),
         search: debouncedSearch,
-        divisionId: selectedDivision,
-        departmentId: selectedDepartment,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
         designationId: selectedDesignation,
         startDate: cycleDates.startDate,
         endDate: cycleDates.endDate,
@@ -3017,8 +3033,8 @@ export default function AttendancePage() {
         year,
         month,
         search: debouncedSearch,
-        divisionId: selectedDivision,
-        departmentId: selectedDepartment,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
         designationId: selectedDesignation,
         startDate: cycleDates.startDate || undefined,
         endDate: cycleDates.endDate || undefined,
@@ -3038,8 +3054,8 @@ export default function AttendancePage() {
   const handleSyncShifts = async () => {
     const hasFilters = Boolean(
       (debouncedSearch && debouncedSearch.trim()) ||
-      (selectedDivision && selectedDivision !== 'all') ||
-      (selectedDepartment && selectedDepartment !== 'all') ||
+      selectedDivision.length > 0 ||
+      selectedDepartment.length > 0 ||
       (selectedDesignation && selectedDesignation !== 'all') ||
       selectedEmployee
     );
@@ -3067,8 +3083,8 @@ export default function AttendancePage() {
         endDate: cycleDates.endDate || undefined,
         employeeNumber: targetEmp,
         search: debouncedSearch && debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
-        divisionId: selectedDivision && selectedDivision !== 'all' ? selectedDivision : undefined,
-        departmentId: selectedDepartment && selectedDepartment !== 'all' ? selectedDepartment : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
         designationId: selectedDesignation && selectedDesignation !== 'all' ? selectedDesignation : undefined,
       });
 
@@ -3804,29 +3820,25 @@ export default function AttendancePage() {
             <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/50 dark:bg-slate-800/40 rounded-xl border border-slate-200/60 dark:border-slate-700/60">
               <MultiSelect
                 options={divisions.map((div) => ({ id: div._id, name: div.name }))}
-                selectedIds={selectedDivision ? [selectedDivision] : []}
+                selectedIds={selectedDivision}
                 onChange={(vals) => {
-                  const divisionId = vals[0] || '';
-                  setSelectedDivision(divisionId);
-                  setSelectedDepartment('');
+                  setSelectedDivision(vals);
                   setSelectedDesignation('');
                 }}
                 placeholder="All Divisions"
                 className="min-w-[100px] flex-1"
-                single={true}
               />
               <MultiSelect
                 options={filteredDepartmentOptions.map((dept) => ({ id: dept._id, name: dept.name }))}
-                selectedIds={selectedDepartment ? [selectedDepartment] : []}
+                selectedIds={selectedDepartment}
                 onChange={(vals) => {
-                  setSelectedDepartment(vals[0] || '');
+                  setSelectedDepartment(vals);
                   setSelectedDesignation('');
                 }}
                 placeholder="All Departments"
                 className="min-w-[100px] flex-1"
-                single={true}
               />
-              {selectedDepartment && (
+              {selectedDepartment.length === 1 && (
                 <MultiSelect
                   options={designations.map((desig) => ({ id: desig._id, name: desig.name }))}
                   selectedIds={selectedDesignation ? [selectedDesignation] : []}
@@ -3949,7 +3961,7 @@ export default function AttendancePage() {
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Search (min 2 chars)..."
+                        placeholder="Search name or emp no..."
                         className="w-40 h-9 pl-9 pr-3 text-xs rounded-xl border border-slate-200 bg-white focus:border-green-500 focus:ring-2 focus:ring-green-500/10 transition-all dark:border-slate-700 dark:bg-slate-800 dark:text-white shadow-sm"
                       />
 
@@ -4007,31 +4019,27 @@ export default function AttendancePage() {
               <div className="flex flex-nowrap items-center gap-1.5 p-1 bg-slate-100/50 dark:bg-slate-800/40 rounded-xl border border-slate-200/60 dark:border-slate-700/60 backdrop-blur-sm">
                 <MultiSelect
                   options={divisions.map((div) => ({ id: div._id, name: div.name }))}
-                  selectedIds={selectedDivision ? [selectedDivision] : []}
+                  selectedIds={selectedDivision}
                   onChange={(vals) => {
-                    const divisionId = vals[0] || '';
-                    setSelectedDivision(divisionId);
-                    setSelectedDepartment('');
+                    setSelectedDivision(vals);
                     setSelectedDesignation('');
                   }}
                   placeholder="All Divisions"
                   className="min-w-[100px] max-w-[140px]"
-                  single={true}
                 />
 
                 <MultiSelect
                   options={filteredDepartmentOptions.map((dept) => ({ id: dept._id, name: dept.name }))}
-                  selectedIds={selectedDepartment ? [selectedDepartment] : []}
+                  selectedIds={selectedDepartment}
                   onChange={(vals) => {
-                    setSelectedDepartment(vals[0] || '');
+                    setSelectedDepartment(vals);
                     setSelectedDesignation('');
                   }}
                   placeholder="All Departments"
                   className="min-w-[100px] max-w-[140px]"
-                  single={true}
                 />
 
-                {selectedDepartment && (
+                {selectedDepartment.length === 1 && (
                   <MultiSelect
                     options={designations.map((desig) => ({ id: desig._id, name: desig.name }))}
                     selectedIds={selectedDesignation ? [selectedDesignation] : []}

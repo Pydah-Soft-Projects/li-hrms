@@ -55,7 +55,7 @@ export function parseAttendanceUrlFilters(searchParams: URLSearchParams): Attend
   if (designation) out.designation = designation;
 
   const q = searchParams.get('q')?.trim();
-  if (q && q.length >= 2) out.q = q;
+  if (q && q.length >= 1) out.q = q;
 
   const table = searchParams.get('table')?.trim() as AttendanceTableType | undefined;
   if (table && TABLE_TYPES.includes(table) && table !== 'complete') {
@@ -71,7 +71,7 @@ export function buildAttendanceSearchParams(filters: AttendanceUrlFilters): URLS
   if (filters.division) params.set('division', filters.division);
   if (filters.dept) params.set('dept', filters.dept);
   if (filters.designation) params.set('designation', filters.designation);
-  if (filters.q && filters.q.length >= 2) params.set('q', filters.q);
+  if (filters.q && filters.q.length >= 1) params.set('q', filters.q);
   if (filters.table && filters.table !== 'complete') params.set('table', filters.table);
   return params;
 }
