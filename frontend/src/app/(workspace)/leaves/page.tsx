@@ -8031,6 +8031,37 @@ function LeavesPageContent() {
                   </div>
                 )}
 
+                {/* Half Day Session (for half-day OD) */}
+                {detailType === 'od' && editFormData.odType_extended === 'half_day' && (
+                  <div className="space-y-2 p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-700">
+                    <label className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Half Day Session *
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setEditFormData({ ...editFormData, isHalfDay: true, halfDayType: 'first_half' })}
+                        className={`p-2.5 rounded-lg border-2 text-sm font-semibold transition-all ${(editFormData.halfDayType || 'first_half') === 'first_half'
+                          ? 'border-purple-500 bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 shadow-sm'
+                          : 'border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                          }`}
+                      >
+                        First Half
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditFormData({ ...editFormData, isHalfDay: true, halfDayType: 'second_half' })}
+                        className={`p-2.5 rounded-lg border-2 text-sm font-semibold transition-all ${editFormData.halfDayType === 'second_half'
+                          ? 'border-purple-500 bg-white dark:bg-slate-800 text-purple-700 dark:text-purple-300 shadow-sm'
+                          : 'border-slate-200 dark:border-slate-700 bg-white/60 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                          }`}
+                      >
+                        Second Half
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Hour Input (for hour-based OD) */}
                 {detailType === 'od' && editFormData.odType_extended === 'hours' && (
                   <div className="space-y-4 p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-700">
