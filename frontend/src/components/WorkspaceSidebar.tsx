@@ -34,6 +34,7 @@ export default function WorkspaceSidebar() {
   const { profile: companyProfile } = useCompanyProfile();
   const [featureControl, setFeatureControl] = useState<string[] | null>(null);
   const [generalComplaintsEnabled, setGeneralComplaintsEnabled] = useState(true);
+  const [transportEnabled, setTransportEnabled] = useState(false);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
 
@@ -82,14 +83,30 @@ export default function WorkspaceSidebar() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getSetting('general_complaints_enabled')
-      .then((response) => {
-        if (!cancelled && response.success && response.data) {
-          setGeneralComplaintsEnabled(response.data.value !== false);
+    Promise.all([
+      api.getSetting('general_complaints_enabled'),
+      api.getPermissionDeductionSettings(),
+    ])
+      .then(([gcRes, permRes]) => {
+        if (!cancelled && gcRes.success && gcRes.data) {
+          setGeneralComplaintsEnabled(gcRes.data.value !== false);
+        }
+        if (!cancelled && permRes.success && permRes.data) {
+          setTransportEnabled(Boolean(permRes.data.transportValidation?.isEnabled));
         }
       })
-      .catch((error) => console.error('Failed to load general complaints access setting:', error));
-    return () => { cancelled = true; };
+      .catch((error) => console.error('Failed to load sidebar toggle settings:', error));
+    const handleTransportToggle = (e: Event) => {
+      const detail = (e as CustomEvent<{ isEnabled?: boolean }>).detail;
+      if (detail && typeof detail.isEnabled === 'boolean') {
+        setTransportEnabled(detail.isEnabled);
+      }
+    };
+    window.addEventListener('transport-validation-updated', handleTransportToggle);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('transport-validation-updated', handleTransportToggle);
+    };
   }, [pathname]);
 
   const navCategories = useMemo((): SidebarNavCategory[] => {
@@ -97,10 +114,11 @@ export default function WorkspaceSidebar() {
       ...category,
       items: category.items.filter((item) =>
         (item.code !== 'GENERAL_COMPLAINTS' || generalComplaintsEnabled) &&
+        (item.code !== 'TRANSPORT' || transportEnabled) &&
         isModuleEnabled(getSidebarPermissionCode(item.code), featureControl),
       ),
     })).filter((category) => category.items.length > 0);
-  }, [featureControl, generalComplaintsEnabled]);
+  }, [featureControl, generalComplaintsEnabled, transportEnabled]);
 
   const handleLogout = async () => {
     await auth.logoutWithConfirmation();

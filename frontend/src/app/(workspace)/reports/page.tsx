@@ -14,6 +14,7 @@ import ResignationReportsTab from './resignation-reports-tab';
 import ComplaintsReportsTab from './complaints-reports-tab';
 import HolidaysReportsTab from './holidays-reports-tab';
 import TransportReportsTab from './transport-reports-tab';
+import { api } from '@/lib/api';
 import { auth } from '@/lib/auth';
 import { canViewReports, canViewFinancialReports, canViewResignation } from '@/lib/permissions';
 import { BarChart2, Fingerprint, CreditCard, Lock, FileText, Briefcase, Wallet, Banknote, TrendingDown, GraduationCap, LogOut, AlertTriangle, Calendar, Bus } from 'lucide-react';
@@ -42,6 +43,19 @@ export default function ReportsPage() {
   const router = useRouter();
   const initialTab = (searchParams.get('tab') as TabType) || 'attendance';
   const [activeTab, setActiveTab] = useState<TabType>(initialTab);
+  const [transportEnabled, setTransportEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.getPermissionDeductionSettings()
+      .then((res) => {
+        if (active && res?.success && res?.data) {
+          setTransportEnabled(Boolean(res.data.transportValidation?.isEnabled));
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   // Sync URL when tab changes
   const handleTabChange = (tab: TabType) => {
@@ -77,7 +91,8 @@ export default function ReportsPage() {
   tabs.push('attendance', 'biometric', 'leaves', 'od', 'certifications');
   if (hasResignationAccess) tabs.push('resignations');
   if (['hr', 'sub_admin', 'super_admin', 'hod'].includes(user?.role || '')) tabs.push('complaints');
-  tabs.push('transport', 'holidays');
+  if (transportEnabled) tabs.push('transport');
+  tabs.push('holidays');
 
   const currentTab: TabType = tabs.includes(activeTab) ? activeTab : tabs[0];
 

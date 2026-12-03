@@ -30,6 +30,7 @@ export default function Sidebar() {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [secondSalaryNavEnabled, setSecondSalaryNavEnabled] = useState(true);
   const [generalComplaintsEnabled, setGeneralComplaintsEnabled] = useState(true);
+  const [transportEnabled, setTransportEnabled] = useState(false);
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
@@ -57,15 +58,31 @@ export default function Sidebar() {
     let cancelled = false;
     (async () => {
       try {
-        const res = await api.getSetting('general_complaints_enabled');
-        if (!cancelled && res?.success && res?.data) {
-          setGeneralComplaintsEnabled(res.data.value !== false);
+        const [gcRes, permRes] = await Promise.all([
+          api.getSetting('general_complaints_enabled'),
+          api.getPermissionDeductionSettings(),
+        ]);
+        if (!cancelled && gcRes?.success && gcRes?.data) {
+          setGeneralComplaintsEnabled(gcRes.data.value !== false);
+        }
+        if (!cancelled && permRes?.success && permRes?.data) {
+          setTransportEnabled(Boolean(permRes.data.transportValidation?.isEnabled));
         }
       } catch (error) {
-        console.error('Failed to load general complaints access setting:', error);
+        console.error('Failed to load sidebar toggle settings:', error);
       }
     })();
-    return () => { cancelled = true; };
+    const handleTransportToggle = (e: Event) => {
+      const detail = (e as CustomEvent<{ isEnabled?: boolean }>).detail;
+      if (detail && typeof detail.isEnabled === 'boolean') {
+        setTransportEnabled(detail.isEnabled);
+      }
+    };
+    window.addEventListener('transport-validation-updated', handleTransportToggle);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('transport-validation-updated', handleTransportToggle);
+    };
   }, [pathname]);
 
   const isAdmin = user?.role === 'super_admin' || user?.role === 'sub_admin';
@@ -77,12 +94,13 @@ export default function Sidebar() {
       items: category.items.filter((item) => {
         if ((item.code === 'USER_AUDITS' || item.code === 'SETTINGS_AUDIT') && user?.role !== 'super_admin') return false;
         if (item.code === 'GENERAL_COMPLAINTS' && !generalComplaintsEnabled) return false;
+        if (item.code === 'TRANSPORT' && !transportEnabled) return false;
         if (item.feature === 'second_salary' && isAdmin && !secondSalaryNavEnabled) return false;
         if (isAdmin) return true;
         return isModuleEnabled(getSidebarPermissionCode(item.code), featureControl);
       }),
     })).filter((category) => category.items.length > 0);
-  }, [isAdmin, user?.role, secondSalaryNavEnabled, generalComplaintsEnabled, featureControl]);
+  }, [isAdmin, user?.role, secondSalaryNavEnabled, generalComplaintsEnabled, transportEnabled, featureControl]);
 
   if (!mounted) return null;
 

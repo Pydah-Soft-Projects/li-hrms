@@ -152,12 +152,14 @@ const PermissionsSettings = () => {
     const handleSaveTransportValidation = async () => {
         try {
             setSaving(true);
+            const isEnabled = Boolean(transportValidation.isEnabled);
             await api.savePermissionDeductionSettings({
                 transportValidation: {
-                    isEnabled: Boolean(transportValidation.isEnabled),
+                    isEnabled,
                     graceMinutesAfterBusArrival: Math.max(0, Number(transportValidation.graceMinutesAfterBusArrival || 0)),
                 },
             });
+            window.dispatchEvent(new CustomEvent('transport-validation-updated', { detail: { isEnabled } }));
             toast.success('Transport validation settings saved');
         } catch {
             toast.error('Failed to save transport validation settings');

@@ -27,6 +27,7 @@ export default function MobileBottomNav() {
   const [user, setUser] = useState<{ role: string; featureControl?: string[] | null } | null>(null);
   const [featureControl, setFeatureControl] = useState<string[] | null>(null);
   const [generalComplaintsEnabled, setGeneralComplaintsEnabled] = useState(true);
+  const [transportEnabled, setTransportEnabled] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
@@ -76,14 +77,30 @@ export default function MobileBottomNav() {
 
   useEffect(() => {
     let cancelled = false;
-    api.getSetting('general_complaints_enabled')
-      .then((response) => {
-        if (!cancelled && response.success && response.data) {
-          setGeneralComplaintsEnabled(response.data.value !== false);
+    Promise.all([
+      api.getSetting('general_complaints_enabled'),
+      api.getPermissionDeductionSettings(),
+    ])
+      .then(([gcRes, permRes]) => {
+        if (!cancelled && gcRes.success && gcRes.data) {
+          setGeneralComplaintsEnabled(gcRes.data.value !== false);
+        }
+        if (!cancelled && permRes.success && permRes.data) {
+          setTransportEnabled(Boolean(permRes.data.transportValidation?.isEnabled));
         }
       })
-      .catch((error) => console.error('Failed to load general complaints access setting:', error));
-    return () => { cancelled = true; };
+      .catch((error) => console.error('Failed to load mobile nav toggle settings:', error));
+    const handleTransportToggle = (e: Event) => {
+      const detail = (e as CustomEvent<{ isEnabled?: boolean }>).detail;
+      if (detail && typeof detail.isEnabled === 'boolean') {
+        setTransportEnabled(detail.isEnabled);
+      }
+    };
+    window.addEventListener('transport-validation-updated', handleTransportToggle);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('transport-validation-updated', handleTransportToggle);
+    };
   }, [pathname]);
 
   // Close "More" menu on route change
@@ -100,6 +117,7 @@ export default function MobileBottomNav() {
       category.items.forEach((item) => {
         if (
           (item.code !== 'GENERAL_COMPLAINTS' || generalComplaintsEnabled) &&
+          (item.code !== 'TRANSPORT' || transportEnabled) &&
           isModuleEnabled(getSidebarPermissionCode(item.code), featureControl)
         ) {
           modules.push(item);
@@ -107,7 +125,7 @@ export default function MobileBottomNav() {
       });
     });
     return modules;
-  }, [mounted, featureControl, generalComplaintsEnabled]);
+  }, [mounted, featureControl, generalComplaintsEnabled, transportEnabled]);
 
   if (!mounted) return null;
 
