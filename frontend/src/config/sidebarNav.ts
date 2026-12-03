@@ -44,6 +44,7 @@ import {
   FolderSearch,
   MessageSquare,
   SlidersHorizontal,
+  Bus,
 } from 'lucide-react';
 
 export type SidebarIcon = ComponentType<{ className?: string; style?: CSSProperties; strokeWidth?: number }>;
@@ -70,6 +71,7 @@ export const SIDEBAR_MODULE_ICONS: Record<string, SidebarIcon> = {
   SECURITY: ShieldCheck,
   EMPLOYEES: Users,
   ASSETS_MANAGEMENT: HandCoins,
+  TRANSPORT: Bus,
   EMPLOYEE_BIRTHDAYS: Cake,
   RESIGNATION: LogOut,
   PROMOTIONS_TRANSFERS: TrendingUp,
@@ -145,6 +147,7 @@ export const SUPERADMIN_NAV_CATEGORIES: SidebarNavCategory[] = [
       { code: 'RESIGNATION', label: 'Resignations', href: `${SUPERADMIN_PREFIX}/resignations`, icon: LogOut },
       { code: 'EMPLOYEE_BIRTHDAYS', label: 'Birthdays', href: `${SUPERADMIN_PREFIX}/employee-birthdays`, icon: Cake },
       { code: 'ASSETS_MANAGEMENT', label: 'Assets', href: `${SUPERADMIN_PREFIX}/assets-management`, icon: HandCoins },
+      { code: 'TRANSPORT', label: 'Transport', href: `${SUPERADMIN_PREFIX}/transport`, icon: Bus },
     ],
   },
   {
@@ -268,6 +271,7 @@ export const WORKSPACE_NAV_CATEGORIES: SidebarNavCategory[] = [
       { code: 'RESIGNATION', label: 'Resignations', href: '/resignations', icon: LogOut },
       { code: 'EMPLOYEE_BIRTHDAYS', label: 'Birthdays', href: '/employee-birthdays', icon: Cake },
       { code: 'ASSETS_MANAGEMENT', label: 'Assets', href: '/assets-management', icon: HandCoins },
+      { code: 'TRANSPORT', label: 'Transport', href: '/transport', icon: Bus },
       { code: 'PROFILE', label: 'My Profile', href: '/profile', icon: UserCircle },
     ],
   },
@@ -362,6 +366,7 @@ export const SIDEBAR_SHORT_LABELS: Record<string, string> = {
   RESIGNATION: 'Resign',
   EMPLOYEE_BIRTHDAYS: 'Bday',
   ASSETS_MANAGEMENT: 'Assets',
+  TRANSPORT: 'Trans',
   PROFILE: 'Me',
   ATTENDANCE: 'Attn',
   ATTENDANCE_AUDIT: 'Audit',
@@ -430,6 +435,7 @@ const WORKSPACE_PATH_CHECKS: Record<string, (pathname: string) => boolean> = {
   RESIGNATION: (p) => p === '/resignations',
   PROMOTIONS_TRANSFERS: (p) => p === '/promotions-transfers',
   ASSETS_MANAGEMENT: (p) => p === '/assets-management',
+  TRANSPORT: (p) => p === '/transport',
   EMPLOYEE_BIRTHDAYS: (p) => p === '/employee-birthdays',
   EMPLOYEE_GROUPS: (p) => p === '/employee-groups',
   LOANS: (p) => p === '/loans',

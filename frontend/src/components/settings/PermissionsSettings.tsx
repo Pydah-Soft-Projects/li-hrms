@@ -54,6 +54,10 @@ const PermissionsSettings = () => {
         allowFutureDated: true,
         maxAdvanceDays: 365,
     });
+    const [transportValidation, setTransportValidation] = useState({
+        isEnabled: false,
+        graceMinutesAfterBusArrival: 0,
+    });
     const [autoEdgeSettings, setAutoEdgeSettings] = useState<{
         isEnabled: boolean;
         applyFor: AutoApplyFor;
@@ -84,6 +88,12 @@ const PermissionsSettings = () => {
                     allowFutureDated: res.data.allowFutureDated !== false,
                     maxAdvanceDays: Number(res.data.maxAdvanceDays ?? 365),
                 });
+                if (res.data.transportValidation) {
+                    setTransportValidation({
+                        isEnabled: Boolean(res.data.transportValidation.isEnabled),
+                        graceMinutesAfterBusArrival: Number(res.data.transportValidation.graceMinutesAfterBusArrival ?? 0),
+                    });
+                }
             }
             if (autoRes.success && autoRes.data) {
                 setAutoEdgeSettings({
@@ -112,6 +122,7 @@ const PermissionsSettings = () => {
                 deductionRules: rules,
                 workflow: { ...workflow, isEnabled: true },
                 ...datePolicy,
+                transportValidation,
             });
             toast.success('Deduction rules saved');
         } catch {
@@ -128,10 +139,28 @@ const PermissionsSettings = () => {
                 deductionRules: rules,
                 workflow: { ...workflow, isEnabled: true },
                 ...datePolicy,
+                transportValidation,
             });
             toast.success('Gate protocol saved');
         } catch {
             toast.error('Failed to save protocol');
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const handleSaveTransportValidation = async () => {
+        try {
+            setSaving(true);
+            await api.savePermissionDeductionSettings({
+                transportValidation: {
+                    isEnabled: Boolean(transportValidation.isEnabled),
+                    graceMinutesAfterBusArrival: Math.max(0, Number(transportValidation.graceMinutesAfterBusArrival || 0)),
+                },
+            });
+            toast.success('Transport validation settings saved');
+        } catch {
+            toast.error('Failed to save transport validation settings');
         } finally {
             setSaving(false);
         }
@@ -521,6 +550,52 @@ const PermissionsSettings = () => {
                         </div>
                     </SettingsSectionCard>
                 </div>
+
+                <SettingsSectionCard
+                    title="Transport Late-In Validation"
+                    description="Validate late-in biometric punches against employee transport pass and bus arrival time"
+                >
+                    <SettingsToggleRow
+                        id="transport-late-in-validation"
+                        label="Enable transport pass validation"
+                        description="When an employee has a late-in thumb, check if they hold an approved transport request and compare their punch-in time against the bus arrival time."
+                        checked={transportValidation.isEnabled}
+                        onChange={(next) => setTransportValidation((prev) => ({ ...prev, isEnabled: next }))}
+                    />
+
+                    <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                        <div className="space-y-2">
+                            <label className={`${settingsSectionTitleClass} pl-1`}>
+                                Grace Period After Bus Arrival (Minutes)
+                            </label>
+                            <input
+                                type="number"
+                                min={0}
+                                value={transportValidation.graceMinutesAfterBusArrival}
+                                onChange={(e) =>
+                                    setTransportValidation((prev) => ({
+                                        ...prev,
+                                        graceMinutesAfterBusArrival: Math.max(0, Number(e.target.value || 0)),
+                                    }))
+                                }
+                                className={inputCls}
+                                style={inputStyle}
+                                placeholder="e.g. 15"
+                            />
+                            <p className={settingsFieldHelpClass}>
+                                Employees with an approved transport pass who punch in within this many minutes after their bus arrival time will not be marked late.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="mt-5">
+                        <SettingsSaveBar
+                            onSave={handleSaveTransportValidation}
+                            saving={saving}
+                            label="Save Transport Validation"
+                        />
+                    </div>
+                </SettingsSectionCard>
             </div>
         </SettingsPanel>
     );

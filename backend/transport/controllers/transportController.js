@@ -112,6 +112,7 @@ const getBusWiseReports = async (req, res) => {
       pagination: data.pagination,
       summary: data.summary,
       availableDates: data.availableDates,
+      transportValidation: data.transportValidation || { isEnabled: false, graceMinutesAfterBusArrival: 0 },
     });
   } catch (error) {
     console.error('Error fetching bus wise daily reports:', error);

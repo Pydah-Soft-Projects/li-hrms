@@ -90,6 +90,7 @@ export const PAGE_PERMISSIONS: Record<string, UserRole[]> = {
     '/resignations': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
     '/promotions-transfers': ['sub_admin', 'hr', 'hod', 'manager', 'employee', 'super_admin'],
     '/complaints': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
+    '/transport': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
     '/divisions': ['sub_admin', 'hr'],
     '/employee-updates': ['sub_admin', 'hr'],
     '/superadmin/holidays': ['sub_admin', 'hr', 'manager'],

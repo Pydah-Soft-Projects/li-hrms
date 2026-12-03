@@ -316,6 +316,15 @@ exports.getAttendanceDetail = async (req, res) => {
       !!approvedEsiLeave &&
       String(approvedEsiLeave.leaveType || '').trim().toUpperCase() === 'ESI' &&
       !approvedEsiLeave.isHalfDay;
+
+    // Read-only transport pass & bus arrival check for display in Attendance Details card
+    let transportValidation = null;
+    try {
+      const { evaluateTransportLateIn } = require('../../permissions/services/transportLateInValidationService');
+      transportValidation = await evaluateTransportLateIn(record);
+    } catch (tvErr) {
+      console.warn('[AttendanceDetail] Transport validation check skipped:', tvErr.message);
+    }
     const maskedRawLogs = isEsiLeaveDay ? [] : rawLogs;
     const maskedShifts = isEsiLeaveDay
       ? (record.shifts || []).map((s) => {
@@ -361,6 +370,7 @@ exports.getAttendanceDetail = async (req, res) => {
         esiConversion,
         punchesHiddenDueToEsiLeave: isEsiLeaveDay,
         permissionRequests,
+        transportValidation,
         leftDate: allowedEmployee.leftDate || null,
       },
     });

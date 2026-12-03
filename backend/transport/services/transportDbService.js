@@ -303,6 +303,23 @@ const getBusWiseDailyReports = async (params = {}) => {
 
   const todayStr = getTodayDateIST();
 
+  // Load Transport Late-In Validation settings (read-only display comparison)
+  let transportValidation = { isEnabled: false, graceMinutesAfterBusArrival: 0 };
+  try {
+    const PermissionDeductionSettings = require('../../permissions/model/PermissionDeductionSettings');
+    const permSettings = await PermissionDeductionSettings.getActiveSettings();
+    if (permSettings?.transportValidation) {
+      transportValidation = {
+        isEnabled: Boolean(permSettings.transportValidation.isEnabled),
+        graceMinutesAfterBusArrival: Math.max(0, Number(permSettings.transportValidation.graceMinutesAfterBusArrival) || 0),
+      };
+    }
+  } catch (err) {
+    console.warn('[TransportDB] Unable to load transportValidation settings:', err.message);
+  }
+  const { normalizeBusTimeToHHMM } = require('../../permissions/services/transportLateInValidationService');
+  const { createISTDate } = require('../../shared/utils/dateUtils');
+
   const availableDates = (await GpsModel.distinct('date')).filter(Boolean).sort().reverse();
 
   let targetDate = params.date || todayStr;
@@ -370,6 +387,15 @@ const getBusWiseDailyReports = async (params = {}) => {
         }
       }
 
+      const normalizedBusTime = normalizeBusTimeToHHMM(bus.firstInTime);
+      const busArrivalMs = normalizedBusTime
+        ? createISTDate(targetDate, normalizedBusTime).getTime()
+        : null;
+      const busArrivalDeadlineMs =
+        busArrivalMs !== null
+          ? busArrivalMs + transportValidation.graceMinutesAfterBusArrival * 60 * 1000
+          : null;
+
       const employees = empReqs.map((req) => {
         const hrmsEmp = hrmsEmployeesMap[req.emp_no] || null;
         const att = attendanceMap[req.emp_no] || null;
@@ -377,9 +403,11 @@ const getBusWiseDailyReports = async (params = {}) => {
         let formattedInTime = 'No Punch';
         let formattedOutTime = 'No Punch';
         let attendanceStatus = att?.status || 'ABSENT';
+        const firstShift = att?.shifts?.[0] || null;
+        const isLateIn = Boolean(firstShift?.isLateIn || (Number(att?.totalLateInMinutes) || 0) > 0);
+        const lateInMinutes = Number(att?.totalLateInMinutes || firstShift?.lateInMinutes || 0);
 
         if (att && att.shifts && att.shifts.length > 0) {
-          const firstShift = att.shifts[0];
           if (firstShift.inTime) {
             formattedInTime = new Date(firstShift.inTime).toLocaleTimeString('en-IN', {
               hour: '2-digit',
@@ -399,6 +427,30 @@ const getBusWiseDailyReports = async (params = {}) => {
           }
         }
 
+        let transportLateStatus = 'disabled';
+        let lateAfterBusMinutes = 0;
+        if (transportValidation.isEnabled) {
+          if (!firstShift?.inTime) {
+            transportLateStatus = 'no_punch';
+          } else if (!isLateIn) {
+            transportLateStatus = 'on_time';
+          } else if (!busArrivalDeadlineMs) {
+            transportLateStatus = 'no_bus_time';
+          } else {
+            const punchInMs = new Date(firstShift.inTime).getTime();
+            if (Number.isFinite(punchInMs) && punchInMs >= busArrivalMs && punchInMs <= busArrivalDeadlineMs) {
+              transportLateStatus = 'waived';
+            } else if (Number.isFinite(punchInMs) && punchInMs < busArrivalMs) {
+              transportLateStatus = 'before_bus';
+            } else {
+              transportLateStatus = 'late';
+              lateAfterBusMinutes = Number.isFinite(punchInMs)
+                ? Math.max(1, Math.ceil((punchInMs - busArrivalDeadlineMs) / 60000))
+                : 0;
+            }
+          }
+        }
+
         return {
           emp_no: req.emp_no,
           employee_name: hrmsEmp
@@ -412,6 +464,10 @@ const getBusWiseDailyReports = async (params = {}) => {
           inTime: formattedInTime,
           outTime: formattedOutTime,
           attendanceStatus,
+          isLateIn,
+          lateInMinutes,
+          transportLateStatus,
+          lateAfterBusMinutes,
         };
       });
 
@@ -454,6 +510,59 @@ const getBusWiseDailyReports = async (params = {}) => {
       totalPassengers: enrichedBusReports.reduce((acc, b) => acc + b.passengerCount, 0),
     },
     availableDates,
+    transportValidation,
+  };
+};
+
+/**
+ * Check if an employee has an approved transport request and fetch the bus's firstInTime for a given date.
+ * @param {string} empNo
+ * @param {string} dateStr - YYYY-MM-DD
+ * @returns {Promise<{ hasPass: boolean, busId?: string, routeId?: string, firstInTime?: string }>}
+ */
+const getEmployeeBusArrivalForDate = async (empNo, dateStr) => {
+  if (!empNo || !dateStr) return { hasPass: false };
+
+  const RequestModel = await getEmployeeTransportRequestsModel();
+  const GpsModel = await getGpsDailyReportsModel();
+  if (!RequestModel || !GpsModel) return { hasPass: false };
+
+  const cleanEmpNo = String(empNo).trim();
+  const escapedEmpNo = cleanEmpNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  const request = await RequestModel.findOne({
+    emp_no: new RegExp(`^${escapedEmpNo}$`, 'i'),
+    status: 'approved',
+    not_interested: { $ne: true },
+  })
+    .sort({ request_date: -1, created_at: -1 })
+    .lean();
+
+  if (!request) return { hasPass: false };
+
+  const busConditions = [];
+  if (request.bus_id) busConditions.push({ busNumber: request.bus_id });
+  if (request.route_id) busConditions.push({ routeId: request.route_id });
+  if (busConditions.length === 0) {
+    return { hasPass: true, busId: request.bus_id || null, routeId: request.route_id || null, firstInTime: null };
+  }
+
+  const gpsReports = await GpsModel.find({
+    date: dateStr,
+    $or: busConditions,
+  }).lean();
+
+  // Prefer exact busNumber match over routeId fallback
+  const matchedReport =
+    gpsReports.find((r) => request.bus_id && r.busNumber === request.bus_id && r.firstInTime && r.firstInTime !== '—') ||
+    gpsReports.find((r) => r.firstInTime && r.firstInTime !== '—') ||
+    null;
+
+  return {
+    hasPass: true,
+    busId: request.bus_id || matchedReport?.busNumber || null,
+    routeId: request.route_id || matchedReport?.routeId || null,
+    firstInTime: matchedReport?.firstInTime || null,
   };
 };
 
@@ -463,5 +572,6 @@ module.exports = {
   getGpsDailyReportsModel,
   getTransportRequests,
   getBusWiseDailyReports,
+  getEmployeeBusArrivalForDate,
 };
 

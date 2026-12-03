@@ -102,6 +102,19 @@ const PermissionDeductionSettingsSchema = new mongoose.Schema(
       }
     },
 
+    // Transport Pass & Bus Arrival Late-In Validation
+    transportValidation: {
+      isEnabled: {
+        type: Boolean,
+        default: false,
+      },
+      graceMinutesAfterBusArrival: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+    },
+
     // Is this settings configuration active
     isActive: {
       type: Boolean,

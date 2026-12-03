@@ -67,6 +67,7 @@ const MODULE_NAME_MAP: Record<string, string> = {
   RESIGNATION: 'Resignations',
   EMPLOYEE_BIRTHDAYS: 'Employee Birthdays',
   ASSETS_MANAGEMENT: 'Assets Management',
+  TRANSPORT: 'Transport',
   PROFILE: 'My Profile',
   ATTENDANCE: 'Attendance',
   LIVE_ATTENDANCE: 'Live Attendance',

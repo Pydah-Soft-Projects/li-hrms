@@ -84,6 +84,10 @@ interface BusEmployee {
   inTime: string;
   outTime: string;
   attendanceStatus: string;
+  isLateIn?: boolean;
+  lateInMinutes?: number;
+  transportLateStatus?: 'waived' | 'late' | 'before_bus' | 'on_time' | 'no_bus_time' | 'no_punch' | 'disabled';
+  lateAfterBusMinutes?: number;
 }
 
 interface BusReport {
@@ -171,6 +175,10 @@ export default function TransportReportsTab() {
     totalPassengers: 0,
   });
   const [expandedBusIds, setExpandedBusIds] = useState<Record<string, boolean>>({});
+  const [transportValidation, setTransportValidation] = useState<{
+    isEnabled: boolean;
+    graceMinutesAfterBusArrival: number;
+  }>({ isEnabled: false, graceMinutesAfterBusArrival: 0 });
 
   // --- DB Connection Status ---
   const [dbConnected, setDbConnected] = useState<boolean>(true);
@@ -254,6 +262,7 @@ export default function TransportReportsTab() {
         if (res.pagination) setPaginationBus(res.pagination);
         if (res.summary) setSummaryBus(res.summary);
         if (res.availableDates) setAvailableDates(res.availableDates);
+        if (res.transportValidation) setTransportValidation(res.transportValidation);
       } else {
         toast.error(res?.message || 'Failed to load bus wise daily activity');
       }
@@ -929,6 +938,25 @@ export default function TransportReportsTab() {
             </div>
           </div>
 
+          {/* Transport Validation Config Banner */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200/80 dark:border-slate-800 text-xs">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className={`w-4 h-4 ${transportValidation.isEnabled ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}`} />
+              <span className="font-semibold text-slate-700 dark:text-slate-200">
+                Transport Late-In Validation:
+              </span>
+              {transportValidation.isEnabled ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                  Enabled · Grace: {transportValidation.graceMinutesAfterBusArrival} min after bus arrival
+                </span>
+              ) : (
+                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-200/80 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                  Disabled (configure in Settings → Permissions)
+                </span>
+              )}
+            </div>
+          </div>
+
           {/* Filter Bar */}
           <div className="p-3 bg-white dark:bg-slate-900/90 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col md:flex-row items-center gap-3">
             <div className="relative flex-1 w-full">
@@ -1167,6 +1195,7 @@ export default function TransportReportsTab() {
                                             <th className="py-2.5 px-3">Employee In Time</th>
                                             <th className="py-2.5 px-3">Employee Out Time</th>
                                             <th className="py-2.5 px-3">Status</th>
+                                            <th className="py-2.5 px-3">Transport Late Check</th>
                                           </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
@@ -1249,6 +1278,38 @@ export default function TransportReportsTab() {
                                                 >
                                                   {emp.attendanceStatus}
                                                 </span>
+                                              </td>
+
+                                              <td className="py-2.5 px-3">
+                                                {emp.transportLateStatus === 'waived' ? (
+                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                                    <CheckCircle2 className="w-3 h-3" />
+                                                    Within Bus Grace ({emp.lateInMinutes}m waived)
+                                                  </span>
+                                                ) : emp.transportLateStatus === 'late' ? (
+                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                                    <AlertTriangle className="w-3 h-3" />
+                                                    Late After Bus (+{emp.lateAfterBusMinutes || 0}m)
+                                                  </span>
+                                                ) : emp.transportLateStatus === 'before_bus' ? (
+                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                                    Before Bus Arrival ({emp.lateInMinutes}m late)
+                                                  </span>
+                                                ) : emp.transportLateStatus === 'on_time' ? (
+                                                  <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                                    On Time
+                                                  </span>
+                                                ) : emp.transportLateStatus === 'no_bus_time' ? (
+                                                  <span className="text-[11px] text-slate-400 italic">
+                                                    No Bus In-Time{emp.isLateIn ? ` (Late ${emp.lateInMinutes}m)` : ''}
+                                                  </span>
+                                                ) : emp.isLateIn ? (
+                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                                    Late ({emp.lateInMinutes}m)
+                                                  </span>
+                                                ) : (
+                                                  <span className="text-slate-400">—</span>
+                                                )}
                                               </td>
                                             </tr>
                                           ))}

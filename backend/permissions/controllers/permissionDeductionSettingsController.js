@@ -29,6 +29,10 @@ exports.getSettings = async (req, res) => {
         maxBackdatedDays: 0,
         allowFutureDated: true,
         maxAdvanceDays: 365,
+        transportValidation: {
+          isEnabled: false,
+          graceMinutesAfterBusArrival: 0,
+        },
         isDefault: true,
       };
     }
@@ -52,7 +56,7 @@ exports.getSettings = async (req, res) => {
 // @access  Private (Super Admin, Sub Admin)
 exports.saveSettings = async (req, res) => {
   try {
-    const { deductionRules, workflow, allowBackdated, maxBackdatedDays, allowFutureDated, maxAdvanceDays } = req.body;
+    const { deductionRules, workflow, allowBackdated, maxBackdatedDays, allowFutureDated, maxAdvanceDays, transportValidation } = req.body;
 
     // Find existing settings or create new
     let settings = await PermissionDeductionSettings.getActiveSettings();
@@ -98,6 +102,20 @@ exports.saveSettings = async (req, res) => {
     if (maxBackdatedDays !== undefined) settings.maxBackdatedDays = maxBackdatedDays;
     if (allowFutureDated !== undefined) settings.allowFutureDated = allowFutureDated;
     if (maxAdvanceDays !== undefined) settings.maxAdvanceDays = maxAdvanceDays;
+
+    if (transportValidation !== undefined) {
+      if (!settings.transportValidation) {
+        settings.transportValidation = {};
+      }
+      if (transportValidation.isEnabled !== undefined) {
+        settings.transportValidation.isEnabled = Boolean(transportValidation.isEnabled);
+      }
+      if (transportValidation.graceMinutesAfterBusArrival !== undefined) {
+        const parsedGrace = Number(transportValidation.graceMinutesAfterBusArrival);
+        settings.transportValidation.graceMinutesAfterBusArrival =
+          Number.isFinite(parsedGrace) && parsedGrace >= 0 ? parsedGrace : 0;
+      }
+    }
 
     settings.updatedBy = req.user._id;
     settings.isActive = true;

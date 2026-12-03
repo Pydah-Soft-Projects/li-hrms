@@ -6861,6 +6861,53 @@ export default function AttendancePage() {
                       return null;
                     })()}
 
+                    {attendanceDetail.transportValidation?.isEnabled &&
+                      attendanceDetail.transportValidation?.hasPass &&
+                      attendanceDetail.transportValidation?.status !== 'not_late' && (
+                        <div className="p-3 rounded-xl bg-violet-50/70 dark:bg-violet-900/10 border border-violet-200 dark:border-violet-800/50">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <label className="text-[10px] font-black uppercase tracking-widest text-violet-700/80 dark:text-violet-300">
+                              Transport Pass &amp; Bus Arrival
+                            </label>
+                            {attendanceDetail.transportValidation.status === 'within_grace' ? (
+                              <span className="inline-flex items-center rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                Within Bus Grace ({attendanceDetail.transportValidation.graceMinutes}m)
+                              </span>
+                            ) : attendanceDetail.transportValidation.status === 'late_after_bus' ? (
+                              <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
+                                Late After Bus (+{attendanceDetail.transportValidation.lateAfterBusMinutes || 0}m)
+                              </span>
+                            ) : attendanceDetail.transportValidation.status === 'before_bus' ? (
+                              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+                                Before Bus Arrival
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                No Bus Time
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-1.5 space-y-0.5 text-[11px] text-slate-700 dark:text-slate-300">
+                            <div>
+                              <span className="text-slate-500 dark:text-slate-400">Bus:</span>{' '}
+                              <span className="font-semibold">
+                                {attendanceDetail.transportValidation.busId || '—'}
+                                {attendanceDetail.transportValidation.routeId ? ` (${attendanceDetail.transportValidation.routeId})` : ''}
+                              </span>
+                            </div>
+                            <div>
+                              <span className="text-slate-500 dark:text-slate-400">Bus In:</span>{' '}
+                              <span className="font-mono font-semibold">
+                                {attendanceDetail.transportValidation.busFirstInTime || '—'}
+                              </span>
+                              <span className="text-slate-400"> · </span>
+                              <span className="text-slate-500 dark:text-slate-400">Grace:</span>{' '}
+                              <span className="font-semibold">{attendanceDetail.transportValidation.graceMinutes}m</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
                     {/* Early Out Display - Support Multi-Shift */}
                     {(() => {
                       const shiftsWithEarly = attendanceDetail.shifts?.filter((s: any) => s.earlyOutMinutes && s.earlyOutMinutes > 0) || [];

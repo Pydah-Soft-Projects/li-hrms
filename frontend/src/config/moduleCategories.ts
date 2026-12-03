@@ -19,6 +19,7 @@ export const MODULE_CATEGORIES = [
             { code: 'RESIGNATION', label: 'Resignations', href: '/resignations', terminable: true, abscondable: true },
             { code: 'EMPLOYEE_BIRTHDAYS', label: 'Birthdays', href: '/employee-birthdays' },
             { code: 'ASSETS_MANAGEMENT', label: 'Assets', href: '/assets-management' },
+            { code: 'TRANSPORT', label: 'Transport', href: '/transport' },
             { code: 'PROFILE', label: 'My Profile', href: '/profile' }
         ]
     },

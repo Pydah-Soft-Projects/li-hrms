@@ -40,6 +40,7 @@ const availableModules: { id: string; label: string }[] = [
   { id: 'PROFILE', label: 'My Profile' },
   { id: 'EMPLOYEES', label: 'Employees' },
   { id: 'ASSETS_MANAGEMENT', label: 'Assets Management' },
+  { id: 'TRANSPORT', label: 'Transport' },
   { id: 'RESIGNATION', label: 'Resignations' },
   { id: 'PROMOTIONS', label: 'Promotions' },
   { id: 'TRANSFERS', label: 'Transfers' },
