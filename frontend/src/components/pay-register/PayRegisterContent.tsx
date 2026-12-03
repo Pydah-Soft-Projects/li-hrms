@@ -147,6 +147,7 @@ import * as XLSX from 'xlsx';
 import Swal from 'sweetalert2';
 import { ChevronDown, ChevronLeft, ChevronRight, Loader2, Search } from 'lucide-react';
 import { ledgerActionButtonClass } from '@/lib/ledgerUi';
+import { normalizeToISTYmd } from '@/lib/istDate';
 import { formatHighlightContribution, highlightBadgeSubtitle } from '@/lib/attendanceHighlight';
 import {
   type PayRegisterContribKey,
@@ -3698,6 +3699,9 @@ export function PayRegisterContent({
                             : null;
                       const leftDateDaily = employee && 'leftDate' in employee ? (employee as any).leftDate : null;
                       const leftDateStrDaily = leftDateDaily ? (typeof leftDateDaily === 'string' ? new Date(leftDateDaily).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '') : '';
+                      const dojDaily = employee && 'doj' in employee ? (employee as any).doj : null;
+                      const dojYmdDaily = dojDaily ? normalizeToISTYmd(dojDaily) : null;
+                      const leftYmdDaily = leftDateDaily ? normalizeToISTYmd(leftDateDaily) : null;
 
                       // Create a map of daily records for quick lookup
                       const dailyRecordsMap = new Map(pr.dailyRecords.map(r => [r.date, r]));
@@ -3858,7 +3862,10 @@ export function PayRegisterContent({
                           </td>
                           {daysArray.map((day) => {
                             const dateStr = day;
-                            const record = dailyRecordsMap.get(dateStr) || null;
+                            const isOutsideEmploymentBounds =
+                              (dojYmdDaily !== null && dateStr < dojYmdDaily) ||
+                              (leftYmdDaily !== null && dateStr > leftYmdDaily);
+                            const record = isOutsideEmploymentBounds ? null : (dailyRecordsMap.get(dateStr) || null);
                             const shouldShow = shouldShowInTable(record, activeTable);
                             const displayStatus = getStatusDisplay(record);
                             const highlightInfo =
@@ -3892,7 +3899,7 @@ export function PayRegisterContent({
                               <td
                                 key={day}
                                 onClick={() => {
-                                  if (employee && !isLocked) {
+                                  if (employee && !isLocked && !isOutsideEmploymentBounds) {
                                     if (record) {
                                       handleDateClick(employee, dateStr, record);
                                     } else {
@@ -3932,7 +3939,7 @@ export function PayRegisterContent({
                                   }
                                 }}
                                 className={`border-r border-slate-200 px-1 py-1.5 text-center dark:border-slate-700 relative
-                                ${employee && !isLocked ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800' : 'cursor-not-allowed opacity-75 bg-slate-50 dark:bg-slate-800/50'} 
+                                ${employee && !isLocked && !isOutsideEmploymentBounds ? 'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800' : 'cursor-not-allowed opacity-75 bg-slate-50 dark:bg-slate-800/50'} 
                                 ${bgColor}
                                 ${isContribHighlighted && payRegisterContribAccentClasses ? payRegisterContribAccentClasses.cellHighlight : ''}`}
                               >

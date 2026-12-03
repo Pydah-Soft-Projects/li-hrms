@@ -48,10 +48,10 @@ export function resolvePooledMonthlyRemaining(d: LeaveApplyPeriodContextData | n
 
 export function capTrackedTypeUsesMonthlyPool(leaveType: string, d: LeaveApplyPeriodContextData): boolean {
   const lt = String(leaveType || '').toUpperCase();
-  return lt === 'CL' || lt === 'CCL' || (lt === 'EL' && !!d.includeELInMonthlyPool);
+  return lt === 'CCL' || (lt === 'EL' && !!d.includeELInMonthlyPool);
 }
 
-/** Days user can still apply: min(month pool, per-type cap, FY balance) when applicable. */
+/** Days user can still apply: min(type slot credits, per-type cap, FY balance) — CL is never pooled with CCL/EL. */
 export function computeCapTrackedEffectiveRemaining(
   d: LeaveApplyPeriodContextData | null | undefined,
   leaveType: string
@@ -65,8 +65,29 @@ export function computeCapTrackedEffectiveRemaining(
       ? Math.max(0, Number(d.selectedType.remaining))
       : null;
 
+  const slotScheduledRaw =
+    d.selectedType?.scheduled != null
+      ? d.selectedType.scheduled
+      : lt === 'CL'
+        ? d.scheduledCl
+        : lt === 'CCL'
+          ? d.scheduledCcl
+          : d.includeELInMonthlyPool
+            ? d.scheduledEl
+            : null;
+  const slotConsumedRaw = d.selectedType?.consumed ?? 0;
+  const slotSpecificRem =
+    (lt === 'CL' || lt === 'CCL' || (lt === 'EL' && !!d.includeELInMonthlyPool)) &&
+    slotScheduledRaw != null &&
+    Number.isFinite(Number(slotScheduledRaw))
+      ? Math.max(0, Number(slotScheduledRaw) - Math.max(0, Number(slotConsumedRaw) || 0))
+      : null;
+
   let effective: number | null = null;
   if (pooledApplies && pooledRem != null) effective = pooledRem;
+  if (slotSpecificRem != null) {
+    effective = effective != null ? Math.min(effective, slotSpecificRem) : slotSpecificRem;
+  }
   if (typeRem != null) {
     effective = effective != null ? Math.min(effective, typeRem) : typeRem;
   }
@@ -76,7 +97,7 @@ export function computeCapTrackedEffectiveRemaining(
   else if (lt === 'CCL' && d.balances?.ccl != null) fyBal = Number(d.balances.ccl);
   else if (lt === 'EL' && d.balances?.el != null) fyBal = Number(d.balances.el);
   if (fyBal != null && Number.isFinite(fyBal)) {
-    effective = effective != null ? Math.min(effective, fyBal) : fyBal;
+    effective = effective != null ? Math.min(effective, Math.max(0, fyBal)) : Math.max(0, fyBal);
   }
   return effective;
 }

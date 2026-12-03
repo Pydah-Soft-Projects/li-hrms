@@ -36,8 +36,8 @@ function buildDateBoundaryExpr(fieldPath, operator, boundaryStr) {
 /**
  * Shared employee roster rules for attendance (monthly grid, calendar, employees list).
  * Includes employees who were active during the period, employees who joined during the period,
- * and employees who left during the period, while excluding employees who joined after the period
- * and those who left before the period started.
+ * and employees who left during or after the period (even if now inactive), while excluding
+ * employees who joined after the period and those who left before the period started.
  *
  * Dates are compared as calendar dates in Asia/Kolkata so UTC storage does not drop edge cases.
  *
@@ -60,13 +60,11 @@ function buildLeftDuringPeriodOrClause(periodStartStr, periodEndStr) {
     ],
   };
 
-  const leftWithinPeriod = {
-    $expr: {
-      $and: [
-        buildDateBoundaryExpr('leftDate', '$gte', periodStartStr).$expr,
-        buildDateBoundaryExpr('leftDate', '$lte', periodEndStr).$expr,
-      ],
-    },
+  const leftOnOrAfterPeriodStart = {
+    $and: [
+      { leftDate: { $ne: null } },
+      buildDateBoundaryExpr('leftDate', '$gte', periodStartStr),
+    ],
   };
 
   return {
@@ -81,7 +79,7 @@ function buildLeftDuringPeriodOrClause(periodStartStr, periodEndStr) {
       {
         $and: [
           joinOnOrBeforeEnd,
-          leftWithinPeriod,
+          leftOnOrAfterPeriodStart,
         ],
       },
     ],

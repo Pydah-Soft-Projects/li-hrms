@@ -2625,6 +2625,19 @@ function LeavesPageContent() {
           if (response.success && response.data) {
             setApprovedRecordsInfo(response.data);
 
+            // Trigger single-punch alert immediately when selecting a single-punch date for OD apply
+            if (applyType === 'od' && !canOdUploadFromDevice(auth.getUser() as any) && response.data.attendanceInfo?.hasAttendance) {
+              const att: any = response.data.attendanceInfo;
+              const hasIn = att.hasIn !== undefined ? att.hasIn : Boolean(att.punchInTime);
+              const hasOut = att.hasOut !== undefined ? att.hasOut : Boolean(att.punchOutTime && att.punchOutTime !== att.punchInTime);
+              const isSinglePunchIn = att.isSinglePunchIn !== undefined ? att.isSinglePunchIn : (hasIn && !hasOut);
+              const isSinglePunch = att.isSinglePunch !== undefined ? att.isSinglePunch : (!(!hasIn && !hasOut) && !(hasIn && hasOut));
+              if ((isSinglePunchIn || isSinglePunch) && lastAlertedApplySinglePunchRef.current !== formData.fromDate) {
+                lastAlertedApplySinglePunchRef.current = formData.fromDate;
+                showOdSinglePunchAlert(formData.fromDate);
+              }
+            }
+
             // Auto-select opposite half if approved half-day exists
             if (response.data.hasLeave && response.data.leaveInfo?.isHalfDay) {
               const approvedHalf = response.data.leaveInfo.halfDayType;
@@ -2993,6 +3006,72 @@ function LeavesPageContent() {
 
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [editFormData, setEditFormData] = useState<any>({});
+  const [editSinglePunchInfo, setEditSinglePunchInfo] = useState<{
+    blocked: boolean;
+    dateStr: string;
+    isSinglePunchIn: boolean;
+    message: string;
+  } | null>(null);
+  const lastAlertedEditSinglePunchRef = useRef<string | null>(null);
+  const lastAlertedApplySinglePunchRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!showEditDialog || detailType !== 'od' || !selectedItem || !editFormData.fromDate) {
+      setEditSinglePunchInfo(null);
+      if (!showEditDialog) {
+        lastAlertedEditSinglePunchRef.current = null;
+      }
+      return;
+    }
+
+    const origFromStr = formatDateForInput(selectedItem.fromDate);
+    const origToStr = formatDateForInput(selectedItem.toDate);
+    const targetFrom = editFormData.fromDate;
+    const targetTo = editFormData.toDate || targetFrom;
+    const dateChanged = targetFrom !== origFromStr || targetTo !== origToStr;
+
+    const empId = (selectedItem as any).employeeId?._id || (selectedItem as any).employeeId;
+    const empNo = (selectedItem as any).emp_no || (selectedItem as any).employeeId?.emp_no;
+    if (!empId || !empNo) {
+      setEditSinglePunchInfo(null);
+      return;
+    }
+
+    let cancelled = false;
+    api.getApprovedRecordsForDate(empId, empNo, targetFrom)
+      .then((response) => {
+        if (cancelled) return;
+        const att: any = response?.success ? response?.data?.attendanceInfo : null;
+        if (att?.hasAttendance) {
+          const hasIn = att.hasIn !== undefined ? att.hasIn : Boolean(att.punchInTime);
+          const hasOut = att.hasOut !== undefined ? att.hasOut : Boolean(att.punchOutTime && att.punchOutTime !== att.punchInTime);
+          const isSinglePunchIn = att.isSinglePunchIn !== undefined ? att.isSinglePunchIn : (hasIn && !hasOut);
+          const isSinglePunch = att.isSinglePunch !== undefined ? att.isSinglePunch : (!(!hasIn && !hasOut) && !(hasIn && hasOut));
+
+          if (isSinglePunchIn || isSinglePunch) {
+            setEditSinglePunchInfo({
+              blocked: dateChanged,
+              dateStr: targetFrom,
+              isSinglePunchIn,
+              message: `There is a single punch (${isSinglePunchIn ? 'IN only' : 'single punch'}) on ${targetFrom}, so the system cannot give access to apply or update OD on this date.`,
+            });
+            if (dateChanged && lastAlertedEditSinglePunchRef.current !== targetFrom) {
+              lastAlertedEditSinglePunchRef.current = targetFrom;
+              showOdSinglePunchAlert(targetFrom);
+            }
+            return;
+          }
+        }
+        setEditSinglePunchInfo(null);
+      })
+      .catch(() => {
+        if (!cancelled) setEditSinglePunchInfo(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [showEditDialog, detailType, selectedItem, editFormData.fromDate, editFormData.toDate]);
   const [canRevoke, setCanRevoke] = useState(false);
   const [revokeReason, setRevokeReason] = useState('');
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
@@ -6359,6 +6438,10 @@ function LeavesPageContent() {
 
               <form onSubmit={async (e) => {
                 e.preventDefault();
+                if (detailType === 'od' && editSinglePunchInfo?.blocked) {
+                  showOdSinglePunchAlert(editFormData.fromDate);
+                  return;
+                }
                 try {
                   const user = auth.getUser();
 
@@ -6503,6 +6586,18 @@ function LeavesPageContent() {
                     )}
                   </div>
                 </div>
+
+                {detailType === 'od' && editSinglePunchInfo && (
+                  <div className={`rounded-xl border p-3 text-xs leading-relaxed ${editSinglePunchInfo.blocked
+                    ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-700 dark:bg-red-900/20 dark:text-red-300'
+                    : 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300'
+                    }`}>
+                    <p className="font-semibold">
+                      {editSinglePunchInfo.blocked ? 'OD Update Blocked (Single Punch)' : 'Single Punch Recorded on Original Date'}
+                    </p>
+                    <p className="mt-0.5">{editSinglePunchInfo.message}</p>
+                  </div>
+                )}
 
                 {/* OD Duration Type (OD only) */}
                 {detailType === 'od' && (
@@ -6760,7 +6855,8 @@ function LeavesPageContent() {
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 px-4 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600"
+                    disabled={detailType === 'od' && Boolean(editSinglePunchInfo?.blocked)}
+                    className="flex-1 px-4 py-2.5 text-sm font-semibold text-white rounded-xl bg-gradient-to-r from-blue-500 to-indigo-500 hover:from-blue-600 hover:to-indigo-600 disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     Save Changes
                   </button>
