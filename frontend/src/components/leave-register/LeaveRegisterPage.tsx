@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { api, type Department, type Division, type EmployeeGroup } from '@/lib/api';
+import { MultiSelect } from '@/components/MultiSelect';
 import { auth } from '@/lib/auth';
 import {
   getScopedDepartmentFilterOptions,
@@ -856,10 +857,10 @@ export default function LeaveRegisterPage({
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [financialYear, setFinancialYear] = useState(fallbackFinancialYear);
   const [financialYearOptions, setFinancialYearOptions] = useState<string[]>([fallbackFinancialYear]);
-  const [divisionId, setDivisionId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [designationId, setDesignationId] = useState('');
-  const [employeeGroupId, setEmployeeGroupId] = useState('');
+  const [divisionId, setDivisionId] = useState<string[]>([]);
+  const [departmentId, setDepartmentId] = useState<string[]>([]);
+  const [designationId, setDesignationId] = useState<string[]>([]);
+  const [employeeGroupId, setEmployeeGroupId] = useState<string[]>([]);
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [designations, setDesignations] = useState<{ _id: string; name: string }[]>([]);
@@ -950,18 +951,30 @@ export default function LeaveRegisterPage({
     [divisions, currentUser, activeWorkspace?.scopeConfig]
   );
 
-  const filteredDepartments = useMemo(
-    () =>
-      getScopedDepartmentFilterOptions(
-        divisionId,
+  const filteredDepartments = useMemo(() => {
+    if (divisionId.length === 0) {
+      return getScopedDepartmentFilterOptions(
+        '',
         scopedDivisions,
         divisions,
         departments,
         currentUser,
         activeWorkspace?.scopeConfig ?? null
-      ),
-    [divisionId, scopedDivisions, divisions, departments, currentUser, activeWorkspace?.scopeConfig]
-  );
+      );
+    }
+    const map = new Map<string, Department>();
+    divisionId.forEach((div) => {
+      getScopedDepartmentFilterOptions(
+        div,
+        scopedDivisions,
+        divisions,
+        departments,
+        currentUser,
+        activeWorkspace?.scopeConfig ?? null
+      ).forEach((d) => map.set(String(d._id), d));
+    });
+    return Array.from(map.values());
+  }, [divisionId, scopedDivisions, divisions, departments, currentUser, activeWorkspace?.scopeConfig]);
 
   const userAllowedGroupIds = useMemo(
     () => getUserAllowedEmployeeGroupIds(currentUser),
@@ -971,8 +984,8 @@ export default function LeaveRegisterPage({
   const scopedEmployeeGroups = useMemo(
     () =>
       getScopedEmployeeGroupsForFilter(employeeGroups, {
-        divisionId: divisionId || undefined,
-        departmentId: departmentId || undefined,
+        divisionId: divisionId.length === 1 ? divisionId[0] : undefined,
+        departmentId: departmentId.length === 1 ? departmentId[0] : undefined,
         userAllowedGroupIds,
         orgScopeGroupIds,
       }),
@@ -1003,7 +1016,7 @@ export default function LeaveRegisterPage({
           groupingSettingRes.data.value
         );
         setCustomGroupingEnabled(groupingOn);
-        if (!groupingOn) setEmployeeGroupId('');
+        if (!groupingOn) setEmployeeGroupId([]);
       } catch {
         /* ignore */
       }
@@ -1011,7 +1024,7 @@ export default function LeaveRegisterPage({
   }, []);
 
   useEffect(() => {
-    if (!divisionId && !departmentId) {
+    if (divisionId.length === 0 && departmentId.length === 0) {
       setOrgScopeGroupIds(null);
       return;
     }
@@ -1020,8 +1033,8 @@ export default function LeaveRegisterPage({
       try {
         const res = await api.getEmployees({
           is_active: true,
-          division_id: divisionId || undefined,
-          department_id: departmentId || undefined,
+          division_id: divisionId.length > 0 ? divisionId.join(',') : undefined,
+          department_id: departmentId.length > 0 ? departmentId.join(',') : undefined,
           limit: 5000,
           page: 1,
         });
@@ -1039,21 +1052,23 @@ export default function LeaveRegisterPage({
   }, [divisionId, departmentId]);
 
   useEffect(() => {
-    if (!customGroupingEnabled || !employeeGroupId) return;
-    const stillValid = scopedEmployeeGroups.some((g) => String(g._id) === String(employeeGroupId));
-    if (!stillValid) setEmployeeGroupId('');
+    if (!customGroupingEnabled || employeeGroupId.length === 0) return;
+    const validIds = new Set(scopedEmployeeGroups.map((g) => String(g._id)));
+    const next = employeeGroupId.filter((id) => validIds.has(String(id)));
+    if (next.length !== employeeGroupId.length) setEmployeeGroupId(next);
   }, [customGroupingEnabled, scopedEmployeeGroups, employeeGroupId]);
 
   useEffect(() => {
-    if (!departmentId) return;
-    const stillValid = filteredDepartments.some((d) => String(d._id) === String(departmentId));
-    if (!stillValid) setDepartmentId('');
+    if (departmentId.length === 0) return;
+    const validIds = new Set(filteredDepartments.map((d) => String(d._id)));
+    const next = departmentId.filter((id) => validIds.has(String(id)));
+    if (next.length !== departmentId.length) setDepartmentId(next);
   }, [filteredDepartments, departmentId]);
 
   useEffect(() => {
     (async () => {
       try {
-        const res = await api.getDesignations(departmentId || undefined);
+        const res = await api.getDesignations(departmentId.length === 1 ? departmentId[0] : undefined);
         if (res.success && Array.isArray(res.data)) {
           setDesignations(res.data.map((d: any) => ({ _id: d._id, name: d.name })));
         } else {
@@ -1063,8 +1078,8 @@ export default function LeaveRegisterPage({
         /* ignore */
       }
     })();
-    // When department changes, we should ideally reset designation id if it's no longer valid
-    setDesignationId('');
+    // When department changes, reset designation selection
+    setDesignationId([]);
   }, [departmentId]);
 
   useEffect(() => {
@@ -1115,10 +1130,10 @@ export default function LeaveRegisterPage({
       try {
         const res = await api.listLeaveRegister({
           financialYear: financialYear.trim() || undefined,
-          departmentId: departmentId || undefined,
-          divisionId: divisionId || undefined,
-          designationId: designationId || undefined,
-          employee_group_id: employeeGroupId || undefined,
+          departmentId: departmentId.length > 0 ? departmentId.join(',') : undefined,
+          divisionId: divisionId.length > 0 ? divisionId.join(',') : undefined,
+          designationId: designationId.length > 0 ? designationId.join(',') : undefined,
+          employee_group_id: employeeGroupId.length > 0 ? employeeGroupId.join(',') : undefined,
           search: debouncedSearch || undefined,
           page,
           limit: PAGE_SIZE,
@@ -1183,10 +1198,10 @@ export default function LeaveRegisterPage({
     try {
       const common = {
         financialYear: fy,
-        departmentId: departmentId || undefined,
-        divisionId: divisionId || undefined,
-        designationId: designationId || undefined,
-        employee_group_id: employeeGroupId || undefined,
+        departmentId: departmentId.length > 0 ? departmentId.join(',') : undefined,
+        divisionId: divisionId.length > 0 ? divisionId.join(',') : undefined,
+        designationId: designationId.length > 0 ? designationId.join(',') : undefined,
+        employee_group_id: employeeGroupId.length > 0 ? employeeGroupId.join(',') : undefined,
         search: debouncedSearch || undefined,
         includeCL: pdfIncludeCasual,
         includeCCL: pdfIncludeCompensatory,
@@ -1815,67 +1830,46 @@ export default function LeaveRegisterPage({
                   </option>
                 ))}
               </select>
-              <select
-                value={divisionId}
-                onChange={(e) => {
-                  setDivisionId(e.target.value);
-                  setDepartmentId('');
-                  setDesignationId('');
-                  setEmployeeGroupId('');
+              <MultiSelect
+                options={scopedDivisions.map((d) => ({ id: d._id, name: d.name }))}
+                selectedIds={divisionId}
+                onChange={(vals) => {
+                  setDivisionId(vals);
+                  setDesignationId([]);
+                  setEmployeeGroupId([]);
                 }}
-                title="Division"
-                className={`${compactSelectClass} max-w-[8.5rem]`}
-              >
-                <option value="">All divisions</option>
-                {scopedDivisions.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={departmentId}
-                onChange={(e) => {
-                  setDepartmentId(e.target.value);
-                  setEmployeeGroupId('');
+                placeholder="All divisions"
+                compact
+                className="min-w-[120px] max-w-[160px]"
+              />
+              <MultiSelect
+                options={filteredDepartments.map((d) => ({ id: d._id, name: d.name }))}
+                selectedIds={departmentId}
+                onChange={(vals) => {
+                  setDepartmentId(vals);
+                  setEmployeeGroupId([]);
                 }}
-                title="Department"
-                className={`${compactSelectClass} max-w-[8.5rem]`}
-              >
-                <option value="">All departments</option>
-                {filteredDepartments.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={designationId}
-                onChange={(e) => setDesignationId(e.target.value)}
-                title="Designation"
-                className={`${compactSelectClass} max-w-[8.5rem]`}
-              >
-                <option value="">All designations</option>
-                {designations.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="All departments"
+                compact
+                className="min-w-[125px] max-w-[165px]"
+              />
+              <MultiSelect
+                options={designations.map((d) => ({ id: d._id, name: d.name }))}
+                selectedIds={designationId}
+                onChange={setDesignationId}
+                placeholder="All designations"
+                compact
+                className="min-w-[125px] max-w-[165px]"
+              />
               {customGroupingEnabled && (
-                <select
-                  value={employeeGroupId}
-                  onChange={(e) => setEmployeeGroupId(e.target.value)}
-                  title="Employee Group"
-                  className={`${compactSelectClass} max-w-[8.5rem]`}
-                >
-                  <option value="">All groups</option>
-                  {scopedEmployeeGroups.map((g) => (
-                    <option key={g._id} value={g._id}>
-                      {g.name}
-                    </option>
-                  ))}
-                </select>
+                <MultiSelect
+                  options={scopedEmployeeGroups.map((g) => ({ id: g._id, name: g.name }))}
+                  selectedIds={employeeGroupId}
+                  onChange={setEmployeeGroupId}
+                  placeholder="All groups"
+                  compact
+                  className="min-w-[115px] max-w-[155px]"
+                />
               )}
             </div>
           </div>

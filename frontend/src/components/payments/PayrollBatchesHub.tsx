@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast, ToastContainer } from "react-toastify";
 import { api, PayrollBatch, PayrollBatchStatus, Department, Division } from "@/lib/api";
 import Spinner from "@/components/Spinner";
+import { MultiSelect } from "@/components/MultiSelect";
 import {
   RefreshCw,
   Search,
@@ -135,8 +136,8 @@ export default function PayrollBatchesHub({
   const [divisions, setDivisions] = useState<Division[]>([]);
 
   const [month, setMonth] = useState<string>(new Date().toISOString().slice(0, 7));
-  const [selectedDivision, setSelectedDivision] = useState<string>("");
-  const [selectedDept, setSelectedDept] = useState<string>("all");
+  const [selectedDivision, setSelectedDivision] = useState<string[]>([]);
+  const [selectedDept, setSelectedDept] = useState<string[]>([]);
   const [selectedStatus, setSelectedStatus] = useState<string>("all");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -173,9 +174,9 @@ export default function PayrollBatchesHub({
   const filterParams = useMemo(
     () => ({
       month,
-      ...(selectedDept !== "all" ? { departmentId: selectedDept } : {}),
-      ...(showDivisionFilter && selectedDivision && selectedDivision !== "all"
-        ? { divisionId: selectedDivision }
+      ...(selectedDept.length > 0 ? { departmentId: selectedDept.join(",") } : {}),
+      ...(showDivisionFilter && selectedDivision.length > 0
+        ? { divisionId: selectedDivision.join(",") }
         : {}),
       ...(selectedStatus !== "all" ? { status: selectedStatus } : {}),
     }),
@@ -623,18 +624,20 @@ export default function PayrollBatchesHub({
     batchesEligibleForAction(selectedBatchObjects, action).length;
 
   const listDepartmentOptions = useMemo(() => {
-    if (!showDivisionFilter || !selectedDivision || selectedDivision === "all") return departments;
-    const currentDiv = divisions.find((d) => d._id === selectedDivision);
+    if (!showDivisionFilter || selectedDivision.length === 0) return departments;
+    const divSet = new Set(selectedDivision.map(String));
     const allowed = new Set<string>();
-    const deptIds = ((currentDiv?.departments ?? []) as unknown[]).map((d) =>
-      typeof d === "string" ? d : (d as { _id?: string })?._id,
-    );
-    if (deptIds.length) {
+    selectedDivision.forEach((divId) => {
+      const currentDiv = divisions.find((d) => String(d._id) === String(divId));
+      const deptIds = ((currentDiv?.departments ?? []) as unknown[]).map((d) =>
+        typeof d === "string" ? d : (d as { _id?: string })?._id,
+      );
       deptIds.forEach((id) => { if (id) allowed.add(String(id)); });
-    } else {
+    });
+    if (allowed.size === 0) {
       departments
         .filter((d: Department & { division_id?: string; division?: string }) =>
-          String(d.division_id || d.division) === String(selectedDivision))
+          divSet.has(String(d.division_id || d.division)))
         .forEach((d) => allowed.add(String(d._id)));
     }
     if (allowed.size === 0) return departments;
@@ -703,36 +706,28 @@ export default function PayrollBatchesHub({
           </div>
           {showDivisionFilter && (
             <div className="min-w-[180px]">
-              <LoanFormLabel>Division</LoanFormLabel>
-              <select
-                className={loansFormSelectClass()}
-                style={loansFormInputStyle()}
-                value={selectedDivision}
-                onChange={(e) => {
-                  setSelectedDivision(e.target.value);
-                  setSelectedDept("all");
+              <LoanFormLabel>Divisions</LoanFormLabel>
+              <MultiSelect
+                variant="ledger"
+                options={divisions.map((div) => ({ id: div._id, name: div.name }))}
+                selectedIds={selectedDivision}
+                onChange={(vals) => {
+                  setSelectedDivision(vals);
+                  setSelectedDept([]);
                 }}
-              >
-                <option value="">All divisions</option>
-                {divisions.map((div) => (
-                  <option key={div._id} value={div._id}>{div.name}</option>
-                ))}
-              </select>
+                placeholder="All divisions"
+              />
             </div>
           )}
           <div className="min-w-[180px]">
-            <LoanFormLabel>Department</LoanFormLabel>
-            <select
-              className={loansFormSelectClass()}
-              style={loansFormInputStyle()}
-              value={selectedDept}
-              onChange={(e) => setSelectedDept(e.target.value)}
-            >
-              <option value="all">All departments</option>
-              {listDepartmentOptions.map((dept) => (
-                <option key={dept._id} value={dept._id}>{dept.name}</option>
-              ))}
-            </select>
+            <LoanFormLabel>Departments</LoanFormLabel>
+            <MultiSelect
+              variant="ledger"
+              options={listDepartmentOptions.map((dept) => ({ id: dept._id, name: dept.name }))}
+              selectedIds={selectedDept}
+              onChange={setSelectedDept}
+              placeholder="All departments"
+            />
           </div>
           <div className="min-w-[160px]">
             <LoanFormLabel>Status</LoanFormLabel>

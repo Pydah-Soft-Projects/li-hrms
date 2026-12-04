@@ -438,10 +438,8 @@ const getBusWiseDailyReports = async (params = {}) => {
             transportLateStatus = 'no_bus_time';
           } else {
             const punchInMs = new Date(firstShift.inTime).getTime();
-            if (Number.isFinite(punchInMs) && punchInMs >= busArrivalMs && punchInMs <= busArrivalDeadlineMs) {
+            if (Number.isFinite(punchInMs) && punchInMs <= busArrivalDeadlineMs) {
               transportLateStatus = 'waived';
-            } else if (Number.isFinite(punchInMs) && punchInMs < busArrivalMs) {
-              transportLateStatus = 'before_bus';
             } else {
               transportLateStatus = 'late';
               lateAfterBusMinutes = Number.isFinite(punchInMs)

@@ -1079,10 +1079,10 @@ class LeaveRegisterService {
                     empQuery._id = { $in: filters.employeeIds };
                 }
                 
-                if (filters.divisionId) empQuery.division_id = filters.divisionId;
-                if (filters.departmentId) empQuery.department_id = filters.departmentId;
-                if (filters.designationId) empQuery.designation_id = filters.designationId;
-                if (filters.employee_group_id) empQuery.employee_group_id = filters.employee_group_id;
+                if (filters.divisionId) empQuery.division_id = Array.isArray(filters.divisionId) ? { $in: filters.divisionId } : filters.divisionId;
+                if (filters.departmentId) empQuery.department_id = Array.isArray(filters.departmentId) ? { $in: filters.departmentId } : filters.departmentId;
+                if (filters.designationId) empQuery.designation_id = Array.isArray(filters.designationId) ? { $in: filters.designationId } : filters.designationId;
+                if (filters.employee_group_id) empQuery.employee_group_id = Array.isArray(filters.employee_group_id) ? { $in: filters.employee_group_id } : filters.employee_group_id;
                 
                 const extraEmployees = await Employee.find(empQuery)
                     .select('_id emp_no employee_name designation_id department_id division_id doj is_active casualLeaves paidLeaves compensatoryOffs')

@@ -12,6 +12,7 @@ import {
   getUserAllowedEmployeeGroupIds,
 } from '@/lib/employeeGroupScopeUtils';
 import { auth } from '@/lib/auth';
+import { MultiSelect } from '@/components/MultiSelect';
 import { canViewResignation, canViewTerminationRequests, canApplyResignation, canTerminateEmployee, canAbscondEmployee, canAccessResignationsPage, canManageResignationRequest } from '@/lib/permissions';
 import { toast, ToastContainer } from 'react-toastify';
 import jsPDF from 'jspdf';
@@ -438,9 +439,9 @@ export default function ResignationsPage() {
   const [filters, setFilters] = useState({
     search: '',
     status: '',
-    division_id: '',
-    department_id: '',
-    employee_group_id: '',
+    division_id: [] as string[],
+    department_id: [] as string[],
+    employee_group_id: [] as string[],
   });
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
@@ -457,8 +458,14 @@ export default function ResignationsPage() {
   );
 
   const filteredDepartmentsForFilter = useMemo(() => {
-    if (!filters.division_id) return departments;
-    return getDepartmentsForDivision(filters.division_id, divisions, departments, divisionDeptMap);
+    if (filters.division_id.length === 0) return departments;
+    const map = new Map<string, Department>();
+    filters.division_id.forEach((divId) => {
+      getDepartmentsForDivision(divId, divisions, departments, divisionDeptMap).forEach((d) => {
+        map.set(String(d._id), d);
+      });
+    });
+    return Array.from(map.values());
   }, [filters.division_id, divisions, departments, divisionDeptMap]);
 
   const userAllowedGroupIds = useMemo(
@@ -469,8 +476,8 @@ export default function ResignationsPage() {
   const scopedGroupsForFilter = useMemo(
     () =>
       getScopedEmployeeGroupsForFilter(groups, {
-        divisionId: filters.division_id || undefined,
-        departmentId: filters.department_id || undefined,
+        divisionId: filters.division_id.length === 1 ? filters.division_id[0] : undefined,
+        departmentId: filters.department_id.length === 1 ? filters.department_id[0] : undefined,
         userAllowedGroupIds,
         orgScopeGroupIds,
       }),
@@ -543,7 +550,7 @@ export default function ResignationsPage() {
   }, []);
 
   useEffect(() => {
-    if (!filters.division_id && !filters.department_id) {
+    if (filters.division_id.length === 0 && filters.department_id.length === 0) {
       setOrgScopeGroupIds(null);
       return;
     }
@@ -552,8 +559,8 @@ export default function ResignationsPage() {
       try {
         const res = await api.getEmployees({
           is_active: true,
-          division_id: filters.division_id || undefined,
-          department_id: filters.department_id || undefined,
+          division_id: filters.division_id.length > 0 ? filters.division_id.join(',') : undefined,
+          department_id: filters.department_id.length > 0 ? filters.department_id.join(',') : undefined,
           limit: 5000,
           page: 1,
         });
@@ -571,12 +578,11 @@ export default function ResignationsPage() {
   }, [filters.division_id, filters.department_id]);
 
   useEffect(() => {
-    if (!customGroupingEnabled || !filters.employee_group_id) return;
-    const stillValid = scopedGroupsForFilter.some(
-      (g) => String(g._id) === String(filters.employee_group_id)
-    );
-    if (!stillValid) {
-      setFilters((prev) => ({ ...prev, employee_group_id: '' }));
+    if (!customGroupingEnabled || filters.employee_group_id.length === 0) return;
+    const validIds = new Set(scopedGroupsForFilter.map((g) => String(g._id)));
+    const next = filters.employee_group_id.filter((id) => validIds.has(String(id)));
+    if (next.length !== filters.employee_group_id.length) {
+      setFilters((prev) => ({ ...prev, employee_group_id: next }));
     }
   }, [customGroupingEnabled, scopedGroupsForFilter, filters.employee_group_id]);
 
@@ -608,7 +614,7 @@ export default function ResignationsPage() {
       );
       setCustomGroupingEnabled(groupingOn);
       if (!groupingOn) {
-        setFilters((prev) => ({ ...prev, employee_group_id: '' }));
+        setFilters((prev) => ({ ...prev, employee_group_id: [] }));
       }
 
       if (!isEmployee) {
@@ -1026,9 +1032,9 @@ export default function ResignationsPage() {
       const matchSearch = !filters.search || 
         getEmployeeName(r).toLowerCase().includes(filters.search.toLowerCase()) ||
         (r.emp_no || '').toLowerCase().includes(filters.search.toLowerCase());
-      const matchDivision = !filters.division_id || r.employeeId?.division_id?._id === filters.division_id;
-      const matchDepartment = !filters.department_id || r.employeeId?.department_id?._id === filters.department_id;
-      const matchGroup = !filters.employee_group_id || r.employeeId?.employee_group_id?._id === filters.employee_group_id;
+      const matchDivision = filters.division_id.length === 0 || filters.division_id.includes(String(r.employeeId?.division_id?._id || ''));
+      const matchDepartment = filters.department_id.length === 0 || filters.department_id.includes(String(r.employeeId?.department_id?._id || ''));
+      const matchGroup = filters.employee_group_id.length === 0 || filters.employee_group_id.includes(String(r.employeeId?.employee_group_id?._id || ''));
       return matchSearch && matchDivision && matchDepartment && matchGroup;
     });
   }, [allRequests, filters, currentUser, resignationSettings]);
@@ -1039,9 +1045,9 @@ export default function ResignationsPage() {
       const matchSearch = !filters.search || 
         getEmployeeName(r).toLowerCase().includes(filters.search.toLowerCase()) ||
         (r.emp_no || '').toLowerCase().includes(filters.search.toLowerCase());
-      const matchDivision = !filters.division_id || r.employeeId?.division_id?._id === filters.division_id;
-      const matchDepartment = !filters.department_id || r.employeeId?.department_id?._id === filters.department_id;
-      const matchGroup = !filters.employee_group_id || r.employeeId?.employee_group_id?._id === filters.employee_group_id;
+      const matchDivision = filters.division_id.length === 0 || filters.division_id.includes(String(r.employeeId?.division_id?._id || ''));
+      const matchDepartment = filters.department_id.length === 0 || filters.department_id.includes(String(r.employeeId?.department_id?._id || ''));
+      const matchGroup = filters.employee_group_id.length === 0 || filters.employee_group_id.includes(String(r.employeeId?.employee_group_id?._id || ''));
       return matchSearch && matchDivision && matchDepartment && matchGroup;
     });
   }, [pendingRequests, filters, currentUser, resignationSettings]);
@@ -1091,13 +1097,19 @@ export default function ResignationsPage() {
 
   const getSelectedFiltersSummary = (): string => {
     const parts: string[] = [];
-    const divName = divisions.find(d => d._id === filters.division_id)?.name;
+    const divName = filters.division_id.length > 0
+      ? filters.division_id.map(id => divisions.find(d => d._id === id)?.name).filter(Boolean).join(', ')
+      : '';
     parts.push(`Division: ${divName || 'All'}`);
 
-    const deptName = departments.find(d => d._id === filters.department_id)?.name;
+    const deptName = filters.department_id.length > 0
+      ? filters.department_id.map(id => departments.find(d => d._id === id)?.name).filter(Boolean).join(', ')
+      : '';
     parts.push(`Department: ${deptName || 'All'}`);
 
-    const grpName = groups.find(g => g._id === filters.employee_group_id)?.name;
+    const grpName = filters.employee_group_id.length > 0
+      ? filters.employee_group_id.map(id => groups.find(g => g._id === id)?.name).filter(Boolean).join(', ')
+      : '';
     parts.push(`Group: ${grpName || 'All'}`);
 
     if (activeTab && activeTab !== 'all') {
@@ -1525,56 +1537,44 @@ export default function ResignationsPage() {
               </div>
 
               <div className="relative">
-                <select
-                  value={filters.division_id}
-                  onChange={(e) =>
+                <MultiSelect
+                  options={divisions.map((d) => ({ id: d._id, name: d.name }))}
+                  selectedIds={filters.division_id}
+                  onChange={(vals) =>
                     setFilters((prev) => ({
                       ...prev,
-                      division_id: e.target.value,
-                      department_id: '',
-                      employee_group_id: '',
+                      division_id: vals,
+                      department_id: [],
+                      employee_group_id: [],
                     }))
                   }
-                  className="w-full h-10 pl-4 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 focus:ring-4 focus:ring-green-500/10 outline-none transition-all appearance-none cursor-pointer"
-                >
-                  <option value="">All Divisions</option>
-                  {divisions.map((d) => (
-                    <option key={d._id} value={d._id}>{d.name}</option>
-                  ))}
-                </select>
+                  placeholder="All Divisions"
+                />
               </div>
 
               <div className="relative">
-                <select
-                  value={filters.department_id}
-                  onChange={(e) =>
+                <MultiSelect
+                  options={filteredDepartmentsForFilter.map((d) => ({ id: d._id, name: d.name }))}
+                  selectedIds={filters.department_id}
+                  onChange={(vals) =>
                     setFilters((prev) => ({
                       ...prev,
-                      department_id: e.target.value,
-                      employee_group_id: '',
+                      department_id: vals,
+                      employee_group_id: [],
                     }))
                   }
-                  className="w-full h-10 pl-4 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 focus:ring-4 focus:ring-green-500/10 outline-none transition-all appearance-none cursor-pointer"
-                >
-                  <option value="">All Departments</option>
-                  {filteredDepartmentsForFilter.map((d) => (
-                      <option key={d._id} value={d._id}>{d.name}</option>
-                    ))}
-                </select>
+                  placeholder="All Departments"
+                />
               </div>
 
               {customGroupingEnabled ? (
                 <div className="relative">
-                  <select
-                    value={filters.employee_group_id}
-                    onChange={(e) => setFilters((prev) => ({ ...prev, employee_group_id: e.target.value }))}
-                    className="w-full h-10 pl-4 pr-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold text-slate-600 dark:text-slate-300 focus:ring-4 focus:ring-green-500/10 outline-none transition-all appearance-none cursor-pointer"
-                  >
-                    <option value="">All Groups</option>
-                    {scopedGroupsForFilter.map((g) => (
-                      <option key={g._id} value={g._id}>{g.name}</option>
-                    ))}
-                  </select>
+                  <MultiSelect
+                    options={scopedGroupsForFilter.map((g) => ({ id: g._id, name: g.name }))}
+                    selectedIds={filters.employee_group_id}
+                    onChange={(vals) => setFilters((prev) => ({ ...prev, employee_group_id: vals }))}
+                    placeholder="All Groups"
+                  />
                 </div>
               ) : null}
 

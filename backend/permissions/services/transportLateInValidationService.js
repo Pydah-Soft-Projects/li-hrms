@@ -115,7 +115,6 @@ async function evaluateTransportLateIn(dailyRecord, options = {}) {
     const deadlineMs = busArrivalMs + graceMinutes * 60 * 1000;
 
     const matchedShiftNumbers = [];
-    let hasBeforeBus = false;
     let hasLateAfterBus = false;
     let maxLateAfterBusMinutes = 0;
 
@@ -123,10 +122,8 @@ async function evaluateTransportLateIn(dailyRecord, options = {}) {
       const punchInMs = new Date(shift.inTime).getTime();
       if (!Number.isFinite(punchInMs)) continue;
 
-      if (punchInMs >= busArrivalMs && punchInMs <= deadlineMs) {
+      if (punchInMs <= deadlineMs) {
         matchedShiftNumbers.push(shift.shiftNumber || 1);
-      } else if (punchInMs < busArrivalMs) {
-        hasBeforeBus = true;
       } else {
         hasLateAfterBus = true;
         const mins = Math.max(1, Math.ceil((punchInMs - deadlineMs) / 60000));
@@ -149,14 +146,6 @@ async function evaluateTransportLateIn(dailyRecord, options = {}) {
         status: 'late_after_bus',
         waived: false,
         lateAfterBusMinutes: maxLateAfterBusMinutes,
-      };
-    }
-
-    if (hasBeforeBus) {
-      return {
-        ...baseWithPass,
-        status: 'before_bus',
-        waived: false,
       };
     }
 

@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { api } from '@/lib/api';
+import { MultiSelect } from '@/components/MultiSelect';
 
 export default function ExportAttendanceDialog({
   open,
@@ -13,9 +14,9 @@ export default function ExportAttendanceDialog({
 }) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [divisionId, setDivisionId] = useState('');
-  const [departmentId, setDepartmentId] = useState('');
-  const [designationId, setDesignationId] = useState('');
+  const [divisionIds, setDivisionIds] = useState([]);
+  const [departmentIds, setDepartmentIds] = useState([]);
+  const [designationIds, setDesignationIds] = useState([]);
   const [designations, setDesignations] = useState([]);
   const [divisions, setDivisions] = useState(divisionsProp || []);
   const [departments, setDepartments] = useState(departmentsProp || []);
@@ -32,29 +33,52 @@ export default function ExportAttendanceDialog({
   }, [open, divisionsProp, departmentsProp]);
 
   useEffect(() => {
-    if (departmentId) {
-      api.getDesignations(departmentId).then((res) => {
+    if (departmentIds.length === 1) {
+      api.getDesignations(departmentIds[0]).then((res) => {
         setDesignations(res?.data || []);
       }).catch(() => setDesignations([]));
     } else {
       setDesignations([]);
-      setDesignationId('');
+      setDesignationIds([]);
     }
-  }, [departmentId]);
+  }, [departmentIds]);
+
+  const filteredDepartments = useMemo(() => {
+    if (divisionIds.length === 0) return departments;
+    const divSet = new Set(divisionIds.map(String));
+    return departments.filter((d) => {
+      const deptDivId = d.division && typeof d.division === 'object' ? d.division._id : d.division;
+      if (deptDivId && divSet.has(String(deptDivId))) return true;
+      if (d.division_id != null) {
+        const dDivId = typeof d.division_id === 'string' ? d.division_id : d.division_id?._id;
+        if (dDivId && divSet.has(String(dDivId))) return true;
+      }
+      if (Array.isArray(d.divisions) && d.divisions.length > 0) {
+        return d.divisions.some((div) => {
+          const divId = div && typeof div === 'object' ? div._id : div;
+          return divId && divSet.has(String(divId));
+        });
+      }
+      return false;
+    });
+  }, [divisionIds, departments]);
 
   useEffect(() => {
-    if (!divisionId) {
-      setDepartmentId('');
-      setDesignationId('');
+    if (departmentIds.length === 0) return;
+    const validIds = new Set(filteredDepartments.map((d) => String(d._id)));
+    const next = departmentIds.filter((id) => validIds.has(String(id)));
+    if (next.length !== departmentIds.length) {
+      setDepartmentIds(next);
+      setDesignationIds([]);
     }
-  }, [divisionId]);
+  }, [filteredDepartments, departmentIds]);
 
   const handleClose = () => {
     setStartDate('');
     setEndDate('');
-    setDivisionId('');
-    setDepartmentId('');
-    setDesignationId('');
+    setDivisionIds([]);
+    setDepartmentIds([]);
+    setDesignationIds([]);
     onClose();
   };
 
@@ -64,25 +88,11 @@ export default function ExportAttendanceDialog({
     onExport({
       startDate,
       endDate,
-      divisionId: divisionId || undefined,
-      departmentId: departmentId || undefined,
-      designationId: designationId || undefined,
+      divisionId: divisionIds.length > 0 ? divisionIds.join(',') : undefined,
+      departmentId: departmentIds.length > 0 ? departmentIds.join(',') : undefined,
+      designationId: designationIds.length > 0 ? designationIds.join(',') : undefined,
     });
   };
-
-  const filteredDepartments = divisionId
-    ? departments.filter((d) => {
-        const deptDivId = d.division && typeof d.division === 'object' ? d.division._id : d.division;
-        if (deptDivId === divisionId) return true;
-        if (Array.isArray(d.divisions) && d.divisions.length > 0) {
-          return d.divisions.some((div) => {
-            const divId = div && typeof div === 'object' ? div._id : div;
-            return divId === divisionId;
-          });
-        }
-        return false;
-      })
-    : departments;
 
   if (!open) return null;
 
@@ -132,62 +142,46 @@ export default function ExportAttendanceDialog({
           </div>
 
           <div>
-            <label htmlFor="export-division" className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Division
+            <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Divisions
             </label>
-            <select
-              id="export-division"
-              value={divisionId}
-              onChange={(e) => {
-                setDivisionId(e.target.value);
-                setDepartmentId('');
-                setDesignationId('');
+            <MultiSelect
+              options={divisions.map((div) => ({ id: div._id, name: div.name }))}
+              selectedIds={divisionIds}
+              onChange={(vals) => {
+                setDivisionIds(vals);
+                setDesignationIds([]);
               }}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            >
-              <option value="">All Divisions</option>
-              {divisions.map((div) => (
-                <option key={div._id} value={div._id}>{div.name}</option>
-              ))}
-            </select>
+              placeholder="All Divisions"
+            />
           </div>
 
           <div>
-            <label htmlFor="export-department" className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
-              Department
+            <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Departments
             </label>
-            <select
-              id="export-department"
-              value={departmentId}
-              onChange={(e) => {
-                setDepartmentId(e.target.value);
-                setDesignationId('');
+            <MultiSelect
+              options={filteredDepartments.map((dept) => ({ id: dept._id, name: dept.name }))}
+              selectedIds={departmentIds}
+              onChange={(vals) => {
+                setDepartmentIds(vals);
+                setDesignationIds([]);
               }}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-            >
-              <option value="">All Departments</option>
-              {filteredDepartments.map((dept) => (
-                <option key={dept._id} value={dept._id}>{dept.name}</option>
-              ))}
-            </select>
+              placeholder="All Departments"
+            />
           </div>
 
-          {departmentId && (
+          {departmentIds.length === 1 && (
             <div>
-              <label htmlFor="export-designation" className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="mb-2 block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Section / Designation
               </label>
-              <select
-                id="export-designation"
-                value={designationId}
-                onChange={(e) => setDesignationId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
-              >
-                <option value="">All Designations</option>
-                {designations.map((d) => (
-                  <option key={d._id} value={d._id}>{d.name}</option>
-                ))}
-              </select>
+              <MultiSelect
+                options={designations.map((d) => ({ id: d._id, name: d.name }))}
+                selectedIds={designationIds}
+                onChange={setDesignationIds}
+                placeholder="All Designations"
+              />
             </div>
           )}
 

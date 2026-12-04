@@ -724,7 +724,9 @@ export default function AttendancePage() {
     initialUrl.dept ? initialUrl.dept.split(',').map((s) => s.trim()).filter(Boolean) : []
   );
 
-  const [selectedDesignation, setSelectedDesignation] = useState<string>(initialUrl.designation || '');
+  const [selectedDesignation, setSelectedDesignation] = useState<string[]>(() =>
+    initialUrl.designation ? initialUrl.designation.split(',').map((s) => s.trim()).filter(Boolean) : []
+  );
 
   const [filteredMonthlyData, setFilteredMonthlyData] = useState<MonthlyAttendanceData[]>([]);
 
@@ -954,7 +956,7 @@ export default function AttendancePage() {
             month: dateToAttendanceMonth(currentDate),
             division: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
             dept: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-            designation: selectedDesignation || undefined,
+            designation: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
             q: debouncedSearch || undefined,
             table: tableType !== 'complete' ? tableType : undefined,
           },
@@ -1187,7 +1189,7 @@ export default function AttendancePage() {
 
       setDesignations([]);
 
-      setSelectedDesignation('');
+      setSelectedDesignation([]);
 
     }
 
@@ -1399,7 +1401,7 @@ export default function AttendancePage() {
     const next = selectedDepartment.filter((id) => ids.has(String(id)));
     if (next.length !== selectedDepartment.length) {
       setSelectedDepartment(next);
-      setSelectedDesignation('');
+      setSelectedDesignation([]);
     }
   }, [filteredDepartmentOptions, selectedDepartment]);
 
@@ -1489,7 +1491,7 @@ export default function AttendancePage() {
         search: debouncedSearch,
         divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
         departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-        designationId: selectedDesignation,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
         startDate: cycleDates.startDate || undefined,
         endDate: cycleDates.endDate || undefined,
         mode: tableType,
@@ -1565,7 +1567,7 @@ export default function AttendancePage() {
 
           if (selectedDepartment.length > 0 && !selectedDepartment.includes(String(item.employee.department?._id || ''))) return;
 
-          if (selectedDesignation && item.employee.designation?._id !== selectedDesignation) return;
+          if (selectedDesignation.length > 0 && !selectedDesignation.includes(String(item.employee.designation?._id || ''))) return;
 
 
 
@@ -2027,7 +2029,7 @@ export default function AttendancePage() {
           search: debouncedSearch,
           divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
           departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-          designationId: selectedDesignation,
+          designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
           startDate: cycleDates.startDate || undefined,
           endDate: cycleDates.endDate || undefined,
         });
@@ -3000,7 +3002,7 @@ export default function AttendancePage() {
         search: debouncedSearch,
         divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
         departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-        designationId: selectedDesignation,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
         startDate: cycleDates.startDate,
         endDate: cycleDates.endDate,
         groupBy: 'employee'
@@ -3035,7 +3037,7 @@ export default function AttendancePage() {
         search: debouncedSearch,
         divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
         departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-        designationId: selectedDesignation,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
         startDate: cycleDates.startDate || undefined,
         endDate: cycleDates.endDate || undefined,
       });
@@ -3056,7 +3058,7 @@ export default function AttendancePage() {
       (debouncedSearch && debouncedSearch.trim()) ||
       selectedDivision.length > 0 ||
       selectedDepartment.length > 0 ||
-      (selectedDesignation && selectedDesignation !== 'all') ||
+      selectedDesignation.length > 0 ||
       selectedEmployee
     );
 
@@ -3085,7 +3087,7 @@ export default function AttendancePage() {
         search: debouncedSearch && debouncedSearch.trim() ? debouncedSearch.trim() : undefined,
         divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
         departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
-        designationId: selectedDesignation && selectedDesignation !== 'all' ? selectedDesignation : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
       });
 
       if (response.success) {
@@ -3823,7 +3825,7 @@ export default function AttendancePage() {
                 selectedIds={selectedDivision}
                 onChange={(vals) => {
                   setSelectedDivision(vals);
-                  setSelectedDesignation('');
+                  setSelectedDesignation([]);
                 }}
                 placeholder="All Divisions"
                 className="min-w-[100px] flex-1"
@@ -3833,7 +3835,7 @@ export default function AttendancePage() {
                 selectedIds={selectedDepartment}
                 onChange={(vals) => {
                   setSelectedDepartment(vals);
-                  setSelectedDesignation('');
+                  setSelectedDesignation([]);
                 }}
                 placeholder="All Departments"
                 className="min-w-[100px] flex-1"
@@ -3841,11 +3843,10 @@ export default function AttendancePage() {
               {selectedDepartment.length === 1 && (
                 <MultiSelect
                   options={designations.map((desig) => ({ id: desig._id, name: desig.name }))}
-                  selectedIds={selectedDesignation ? [selectedDesignation] : []}
-                  onChange={(vals) => setSelectedDesignation(vals[0] || '')}
+                  selectedIds={selectedDesignation}
+                  onChange={(vals) => setSelectedDesignation(vals)}
                   placeholder="All Designations"
                   className="min-w-[100px] flex-1"
-                  single={true}
                 />
               )}
             </div>
@@ -4022,7 +4023,7 @@ export default function AttendancePage() {
                   selectedIds={selectedDivision}
                   onChange={(vals) => {
                     setSelectedDivision(vals);
-                    setSelectedDesignation('');
+                    setSelectedDesignation([]);
                   }}
                   placeholder="All Divisions"
                   className="min-w-[100px] max-w-[140px]"
@@ -4033,7 +4034,7 @@ export default function AttendancePage() {
                   selectedIds={selectedDepartment}
                   onChange={(vals) => {
                     setSelectedDepartment(vals);
-                    setSelectedDesignation('');
+                    setSelectedDesignation([]);
                   }}
                   placeholder="All Departments"
                   className="min-w-[100px] max-w-[140px]"
@@ -4042,11 +4043,10 @@ export default function AttendancePage() {
                 {selectedDepartment.length === 1 && (
                   <MultiSelect
                     options={designations.map((desig) => ({ id: desig._id, name: desig.name }))}
-                    selectedIds={selectedDesignation ? [selectedDesignation] : []}
-                    onChange={(vals) => setSelectedDesignation(vals[0] || '')}
+                    selectedIds={selectedDesignation}
+                    onChange={(vals) => setSelectedDesignation(vals)}
                     placeholder="All Designations"
                     className="min-w-[100px] max-w-[140px] animate-in slide-in-from-left-2"
-                    single={true}
                   />
                 )}
                 {/* Table Type Dropdown */}
@@ -6890,10 +6890,6 @@ export default function AttendancePage() {
                             ) : attendanceDetail.transportValidation.status === 'late_after_bus' ? (
                               <span className="inline-flex items-center rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">
                                 Late After Bus (+{attendanceDetail.transportValidation.lateAfterBusMinutes || 0}m)
-                              </span>
-                            ) : attendanceDetail.transportValidation.status === 'before_bus' ? (
-                              <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                Before Bus Arrival
                               </span>
                             ) : (
                               <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-300">

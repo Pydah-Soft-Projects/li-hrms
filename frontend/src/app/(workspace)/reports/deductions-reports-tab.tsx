@@ -26,6 +26,7 @@ import {
 } from '@/lib/paysheetDeductionsPdf';
 import dayjs from 'dayjs';
 import ExportColumnModal, { ColumnOption } from '@/components/ExportColumnModal';
+import { MultiSelect } from '@/components/MultiSelect';
 import { exportReportWithColumns } from '@/lib/reportExporter';
 
 const SEARCH_DEBOUNCE_MS = 350;
@@ -58,12 +59,12 @@ export default function DeductionsReportsTab() {
   const [divisions, setDivisions] = useState<Division[]>([]);
   const [departments, setDepartments] = useState<Department[]>([]);
   const [designations, setDesignations] = useState<Designation[]>([]);
-  const [selectedDivision, setSelectedDivision] = useState('');
-  const [selectedDepartment, setSelectedDepartment] = useState('');
-  const [selectedDesignation, setSelectedDesignation] = useState('');
+  const [selectedDivision, setSelectedDivision] = useState<string[]>([]);
+  const [selectedDepartment, setSelectedDepartment] = useState<string[]>([]);
+  const [selectedDesignation, setSelectedDesignation] = useState<string[]>([]);
   const [customEmployeeGroupingEnabled, setCustomEmployeeGroupingEnabled] = useState(false);
   const [employeeGroups, setEmployeeGroups] = useState<{ _id: string; name: string }[]>([]);
-  const [selectedEmployeeGroup, setSelectedEmployeeGroup] = useState('');
+  const [selectedEmployeeGroup, setSelectedEmployeeGroup] = useState<string[]>([]);
   const [employmentStatus, setEmploymentStatus] = useState<'active' | 'inactive' | ''>('');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -117,7 +118,7 @@ export default function DeductionsReportsTab() {
       setCustomEmployeeGroupingEnabled(on);
       if (!on) {
         setEmployeeGroups([]);
-        setSelectedEmployeeGroup('');
+        setSelectedEmployeeGroup([]);
         return;
       }
       const g = await api.getEmployeeGroups(true);
@@ -126,7 +127,7 @@ export default function DeductionsReportsTab() {
     } catch {
       setCustomEmployeeGroupingEnabled(false);
       setEmployeeGroups([]);
-      setSelectedEmployeeGroup('');
+      setSelectedEmployeeGroup([]);
     }
   }, []);
 
@@ -168,17 +169,17 @@ export default function DeductionsReportsTab() {
   }, [loadEmployeeGroupingConfig, loadDivisions, loadDepartments]);
 
   useEffect(() => {
-    if (selectedDivision) loadDepartments(selectedDivision);
+    if (selectedDivision.length === 1) loadDepartments(selectedDivision[0]);
     else loadDepartments();
-    setSelectedDepartment('');
-    setSelectedDesignation('');
+    setSelectedDepartment([]);
+    setSelectedDesignation([]);
   }, [selectedDivision, loadDepartments]);
 
   useEffect(() => {
-    if (selectedDepartment) loadDesignations(selectedDepartment);
+    if (selectedDepartment.length === 1) loadDesignations(selectedDepartment[0]);
     else {
       setDesignations([]);
-      setSelectedDesignation('');
+      setSelectedDesignation([]);
     }
   }, [selectedDepartment, loadDesignations]);
 
@@ -189,10 +190,10 @@ export default function DeductionsReportsTab() {
     try {
       let res = await api.getPaysheetData({
         month: selectedMonth,
-        departmentId: selectedDepartment || undefined,
-        divisionId: selectedDivision || undefined,
-        designationId: selectedDesignation || undefined,
-        employee_group_id: selectedEmployeeGroup || undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+        employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
         status: employmentStatus || undefined,
         search: debouncedSearch || undefined,
         source: 'existing',
@@ -203,10 +204,10 @@ export default function DeductionsReportsTab() {
         // Fallback to dynamic calculation if existing records are missing for this month
         const calcRes = await api.getPaysheetData({
           month: selectedMonth,
-          departmentId: selectedDepartment || undefined,
-          divisionId: selectedDivision || undefined,
-          designationId: selectedDesignation || undefined,
-          employee_group_id: selectedEmployeeGroup || undefined,
+          departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+          divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+          designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+          employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
           status: employmentStatus || undefined,
           search: debouncedSearch || undefined,
           secondSalary: secondSalaryEnabled && paysheetKind === 'second_salary',
@@ -256,21 +257,21 @@ export default function DeductionsReportsTab() {
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
-    if (selectedDivision) n++;
-    if (selectedDepartment) n++;
-    if (selectedDesignation) n++;
+    if (selectedDivision.length > 0) n++;
+    if (selectedDepartment.length > 0) n++;
+    if (selectedDesignation.length > 0) n++;
     if (employmentStatus) n++;
     if (debouncedSearch.trim()) n++;
-    if (selectedEmployeeGroup) n++;
+    if (selectedEmployeeGroup.length > 0) n++;
     return n;
   }, [selectedDivision, selectedDepartment, selectedDesignation, employmentStatus, debouncedSearch, selectedEmployeeGroup]);
 
   const clearFilters = () => {
-    setSelectedDivision('');
-    setSelectedDepartment('');
-    setSelectedDesignation('');
+    setSelectedDivision([]);
+    setSelectedDepartment([]);
+    setSelectedDesignation([]);
     setEmploymentStatus('');
-    setSelectedEmployeeGroup('');
+    setSelectedEmployeeGroup([]);
     setSearchInput('');
     setDebouncedSearch('');
   };
@@ -350,25 +351,25 @@ export default function DeductionsReportsTab() {
 
     setExportingDeductions(true);
     try {
-      const departmentName = selectedDepartment
-        ? departments.find((d) => d._id === selectedDepartment)?.name
+      const departmentName = selectedDepartment.length > 0
+        ? selectedDepartment.map((id) => departments.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const divisionName = selectedDivision
-        ? divisions.find((d) => d._id === selectedDivision)?.name
+      const divisionName = selectedDivision.length > 0
+        ? selectedDivision.map((id) => divisions.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const designationName = selectedDesignation
-        ? designations.find((d) => d._id === selectedDesignation)?.name
+      const designationName = selectedDesignation.length > 0
+        ? selectedDesignation.map((id) => designations.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const groupName = selectedEmployeeGroup
-        ? employeeGroups.find((g) => g._id === selectedEmployeeGroup)?.name
+      const groupName = selectedEmployeeGroup.length > 0
+        ? selectedEmployeeGroup.map((id) => employeeGroups.find((g) => g._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
 
       const paysheetQuery = {
         month: selectedMonth,
-        departmentId: selectedDepartment || undefined,
-        divisionId: selectedDivision || undefined,
-        designationId: selectedDesignation || undefined,
-        employee_group_id: selectedEmployeeGroup || undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+        employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
         status: employmentStatus || undefined,
         search: debouncedSearch || undefined,
       };
@@ -469,81 +470,53 @@ export default function DeductionsReportsTab() {
           )}
 
           <div>
-            <label htmlFor="division" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              Division
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              Divisions
             </label>
-            <select
-              id="division"
-              value={selectedDivision}
-              onChange={(e) => setSelectedDivision(e.target.value)}
-              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-            >
-              <option value="">All divisions</option>
-              {divisions.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelect
+              options={divisions.map((d) => ({ id: d._id, name: d.name }))}
+              selectedIds={selectedDivision}
+              onChange={setSelectedDivision}
+              placeholder="All divisions"
+            />
           </div>
 
           <div>
-            <label htmlFor="department" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              Department
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              Departments
             </label>
-            <select
-              id="department"
-              value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-            >
-              <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelect
+              options={departments.map((d) => ({ id: d._id, name: d.name }))}
+              selectedIds={selectedDepartment}
+              onChange={setSelectedDepartment}
+              placeholder="All departments"
+            />
           </div>
 
           <div>
-            <label htmlFor="designation" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-              Designation
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+              Designations
             </label>
-            <select
-              id="designation"
-              value={selectedDesignation}
-              onChange={(e) => setSelectedDesignation(e.target.value)}
-              disabled={!selectedDepartment}
-              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 disabled:opacity-50 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-            >
-              <option value="">All designations</option>
-              {designations.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
+            <MultiSelect
+              options={designations.map((d) => ({ id: d._id, name: d.name }))}
+              selectedIds={selectedDesignation}
+              onChange={setSelectedDesignation}
+              disabled={selectedDepartment.length !== 1}
+              placeholder="All designations"
+            />
           </div>
 
           {customEmployeeGroupingEnabled && (
             <div>
-              <label htmlFor="empGroup" className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
-                Employee Group
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                Employee Groups
               </label>
-              <select
-                id="empGroup"
-                value={selectedEmployeeGroup}
-                onChange={(e) => setSelectedEmployeeGroup(e.target.value)}
-                className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm focus:border-red-500 focus:outline-none focus:ring-1 focus:ring-red-500 dark:border-slate-600 dark:bg-slate-700 dark:text-white"
-              >
-                <option value="">All groups</option>
-                {employeeGroups.map((g) => (
-                  <option key={g._id} value={g._id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
+              <MultiSelect
+                options={employeeGroups.map((g) => ({ id: g._id, name: g.name }))}
+                selectedIds={selectedEmployeeGroup}
+                onChange={setSelectedEmployeeGroup}
+                placeholder="All groups"
+              />
             </div>
           )}
 

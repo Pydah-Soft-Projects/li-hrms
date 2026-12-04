@@ -73,10 +73,10 @@ export function navigateMonth(current: string, direction: 'prev' | 'next'): stri
 
 export function buildEmployeeListParams(q: RosterListQuery): Record<string, unknown> {
   const empParams: Record<string, unknown> = { page: q.page, limit: q.limit };
-  if (q.selectedDept) empParams.department_id = q.selectedDept;
-  if (q.selectedDivision) empParams.division_id = q.selectedDivision;
-  if (q.selectedDesignation) empParams.designation_id = q.selectedDesignation;
-  if (q.selectedGroup) empParams.employee_group_id = q.selectedGroup;
+  if (q.selectedDept.length > 0) empParams.department_id = q.selectedDept.join(',');
+  if (q.selectedDivision.length > 0) empParams.division_id = q.selectedDivision.join(',');
+  if (q.selectedDesignation.length > 0) empParams.designation_id = q.selectedDesignation.join(',');
+  if (q.selectedGroup.length > 0) empParams.employee_group_id = q.selectedGroup.join(',');
   if (q.searchQuery) empParams.search = q.searchQuery;
   if (q.cycleDates?.startDate && q.cycleDates?.endDate) {
     empParams.startDate = q.cycleDates.startDate;
@@ -88,10 +88,10 @@ export function buildEmployeeListParams(q: RosterListQuery): Record<string, unkn
 export function buildRosterApiParams(q: RosterListQuery, opts?: { paginate?: boolean }) {
   const paginate = opts?.paginate !== false;
   return {
-    departmentId: q.selectedDept || undefined,
-    divisionId: q.selectedDivision || undefined,
-    designationId: q.selectedDesignation || undefined,
-    employeeGroupId: q.selectedGroup || undefined,
+    departmentId: q.selectedDept.length > 0 ? q.selectedDept.join(',') : undefined,
+    divisionId: q.selectedDivision.length > 0 ? q.selectedDivision.join(',') : undefined,
+    designationId: q.selectedDesignation.length > 0 ? q.selectedDesignation.join(',') : undefined,
+    employeeGroupId: q.selectedGroup.length > 0 ? q.selectedGroup.join(',') : undefined,
     search: q.searchQuery || undefined,
     startDate: q.cycleDates?.startDate,
     endDate: q.cycleDates?.endDate,

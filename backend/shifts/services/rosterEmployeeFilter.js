@@ -27,10 +27,19 @@ function buildRosterEmployeeFilters(query = {}) {
   const desig = designationId || designation_id;
   const group = employeeGroupId || employee_group_id;
 
-  if (dept) filters.department_id = dept;
-  if (div) filters.division_id = div;
-  if (desig) filters.designation_id = desig;
-  if (group) filters.employee_group_id = group;
+  const applyRosterIdFilter = (field, raw) => {
+    if (!raw) return;
+    const parts = (Array.isArray(raw) ? raw : String(raw).split(','))
+      .map((v) => String(v || '').trim())
+      .filter(Boolean);
+    if (parts.length === 1) filters[field] = parts[0];
+    else if (parts.length > 1) filters[field] = { $in: parts };
+  };
+
+  applyRosterIdFilter('department_id', dept);
+  applyRosterIdFilter('division_id', div);
+  applyRosterIdFilter('designation_id', desig);
+  applyRosterIdFilter('employee_group_id', group);
 
   if (search) {
     const searchRegex = new RegExp(String(search), 'i');

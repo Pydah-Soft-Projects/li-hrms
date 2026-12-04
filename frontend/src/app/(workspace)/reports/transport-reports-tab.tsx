@@ -86,7 +86,7 @@ interface BusEmployee {
   attendanceStatus: string;
   isLateIn?: boolean;
   lateInMinutes?: number;
-  transportLateStatus?: 'waived' | 'late' | 'before_bus' | 'on_time' | 'no_bus_time' | 'no_punch' | 'disabled';
+  transportLateStatus?: 'waived' | 'late' | 'on_time' | 'no_bus_time' | 'no_punch' | 'disabled';
   lateAfterBusMinutes?: number;
 }
 
@@ -1290,10 +1290,6 @@ export default function TransportReportsTab() {
                                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
                                                     <AlertTriangle className="w-3 h-3" />
                                                     Late After Bus (+{emp.lateAfterBusMinutes || 0}m)
-                                                  </span>
-                                                ) : emp.transportLateStatus === 'before_bus' ? (
-                                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-                                                    Before Bus Arrival ({emp.lateInMinutes}m late)
                                                   </span>
                                                 ) : emp.transportLateStatus === 'on_time' ? (
                                                   <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">

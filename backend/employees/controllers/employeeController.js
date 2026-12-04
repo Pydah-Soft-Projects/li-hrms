@@ -386,8 +386,8 @@ const buildActiveEmployeeFilters = (reqQuery, scopeFilter) => {
   if (is_active !== undefined) filters.is_active = is_active === 'true';
   applyIdFilter(filters, 'division_id', division_id || divisionId);
   applyIdFilter(filters, 'department_id', department_id || department_ids);
-  if (designation_id) filters.designation_id = designation_id;
-  if (employee_group_id) filters.employee_group_id = employee_group_id;
+  applyIdFilter(filters, 'designation_id', designation_id);
+  applyIdFilter(filters, 'employee_group_id', employee_group_id);
   if (qualificationStatus) filters.qualificationStatus = qualificationStatus;
 
   if (search) {

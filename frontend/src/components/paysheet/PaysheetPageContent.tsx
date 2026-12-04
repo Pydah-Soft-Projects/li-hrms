@@ -12,6 +12,7 @@ import {
 import { useAuth } from '@/contexts/AuthContext';
 import PaysheetAdjustmentEditModal, { type PaysheetEditContext } from '@/components/paysheet/PaysheetAdjustmentEditModal';
 import PaysheetAdjustmentsApprovalPanel from '@/components/paysheet/PaysheetAdjustmentsApprovalPanel';
+import { MultiSelect } from '@/components/MultiSelect';
 import { sortByEmpNo } from '@/lib/employeeSort';
 import { useSecondSalaryFeatureEnabled } from '@/hooks/useSecondSalaryFeatureEnabled';
 import { toast } from 'react-toastify';
@@ -118,12 +119,12 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
   const [departments, setDepartments] = useState<Department[]>([]);
   const [designations, setDesignations] = useState<Designation[]>([]);
   const [selectedMonth, setSelectedMonth] = useState('');
-  const [selectedDivision, setSelectedDivision] = useState('');
-  const [selectedDepartment, setSelectedDepartment] = useState('');
-  const [selectedDesignation, setSelectedDesignation] = useState('');
+  const [selectedDivision, setSelectedDivision] = useState<string[]>([]);
+  const [selectedDepartment, setSelectedDepartment] = useState<string[]>([]);
+  const [selectedDesignation, setSelectedDesignation] = useState<string[]>([]);
   const [customEmployeeGroupingEnabled, setCustomEmployeeGroupingEnabled] = useState(false);
   const [employeeGroups, setEmployeeGroups] = useState<{ _id: string; name: string; isActive?: boolean }[]>([]);
-  const [selectedEmployeeGroup, setSelectedEmployeeGroup] = useState('');
+  const [selectedEmployeeGroup, setSelectedEmployeeGroup] = useState<string[]>([]);
   const [employmentStatus, setEmploymentStatus] = useState<'active' | 'inactive' | ''>('');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -187,12 +188,12 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
 
   const activeFilterCount = useMemo(() => {
     let n = 0;
-    if (selectedDivision) n++;
-    if (selectedDepartment) n++;
-    if (selectedDesignation) n++;
+    if (selectedDivision.length > 0) n++;
+    if (selectedDepartment.length > 0) n++;
+    if (selectedDesignation.length > 0) n++;
     if (employmentStatus) n++;
     if (debouncedSearch.trim()) n++;
-    if (selectedEmployeeGroup) n++;
+    if (selectedEmployeeGroup.length > 0) n++;
     return n;
   }, [selectedDivision, selectedDepartment, selectedDesignation, employmentStatus, debouncedSearch, selectedEmployeeGroup]);
 
@@ -213,7 +214,7 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
       setCustomEmployeeGroupingEnabled(on);
       if (!on) {
         setEmployeeGroups([]);
-        setSelectedEmployeeGroup('');
+        setSelectedEmployeeGroup([]);
         return;
       }
       const g = await api.getEmployeeGroups(true);
@@ -222,7 +223,7 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
     } catch {
       setCustomEmployeeGroupingEnabled(false);
       setEmployeeGroups([]);
-      setSelectedEmployeeGroup('');
+      setSelectedEmployeeGroup([]);
     }
   }, []);
 
@@ -298,17 +299,17 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
   }, [loadDivisions, loadDepartments]);
 
   useEffect(() => {
-    if (selectedDivision) loadDepartments(selectedDivision);
+    if (selectedDivision.length === 1) loadDepartments(selectedDivision[0]);
     else loadDepartments();
-    setSelectedDepartment('');
-    setSelectedDesignation('');
+    setSelectedDepartment([]);
+    setSelectedDesignation([]);
   }, [selectedDivision, loadDepartments]);
 
   useEffect(() => {
-    if (selectedDepartment) loadDesignations(selectedDepartment);
+    if (selectedDepartment.length === 1) loadDesignations(selectedDepartment[0]);
     else {
       setDesignations([]);
-      setSelectedDesignation('');
+      setSelectedDesignation([]);
     }
   }, [selectedDepartment, loadDesignations]);
 
@@ -318,10 +319,10 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
     try {
       const res = await api.getPaysheetData({
         month: selectedMonth,
-        departmentId: selectedDepartment || undefined,
-        divisionId: selectedDivision || undefined,
-        designationId: selectedDesignation || undefined,
-        employee_group_id: selectedEmployeeGroup || undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+        employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
         status: employmentStatus || undefined,
         search: debouncedSearch || undefined,
         source: 'existing',
@@ -450,10 +451,10 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
       const blob = await api.exportPaysheetBundleExcel({
         month: selectedMonth,
         format: bundleExportFormat,
-        departmentId: selectedDepartment || undefined,
-        divisionId: selectedDivision || undefined,
-        designationId: selectedDesignation || undefined,
-        employee_group_id: selectedEmployeeGroup || undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+        employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
         status: employmentStatus || undefined,
         search: debouncedSearch || undefined,
       });
@@ -495,25 +496,25 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
 
     setExportingDeductions(true);
     try {
-      const departmentName = selectedDepartment
-        ? departments.find((d) => d._id === selectedDepartment)?.name
+      const departmentName = selectedDepartment.length > 0
+        ? selectedDepartment.map((id) => departments.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const divisionName = selectedDivision
-        ? divisions.find((d) => d._id === selectedDivision)?.name
+      const divisionName = selectedDivision.length > 0
+        ? selectedDivision.map((id) => divisions.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const designationName = selectedDesignation
-        ? designations.find((d) => d._id === selectedDesignation)?.name
+      const designationName = selectedDesignation.length > 0
+        ? selectedDesignation.map((id) => designations.find((d) => d._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
-      const groupName = selectedEmployeeGroup
-        ? employeeGroups.find((g) => g._id === selectedEmployeeGroup)?.name
+      const groupName = selectedEmployeeGroup.length > 0
+        ? selectedEmployeeGroup.map((id) => employeeGroups.find((g) => g._id === id)?.name).filter(Boolean).join(', ') || undefined
         : undefined;
 
       const paysheetQuery = {
         month: selectedMonth,
-        departmentId: selectedDepartment || undefined,
-        divisionId: selectedDivision || undefined,
-        designationId: selectedDesignation || undefined,
-        employee_group_id: selectedEmployeeGroup || undefined,
+        departmentId: selectedDepartment.length > 0 ? selectedDepartment.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        designationId: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+        employee_group_id: selectedEmployeeGroup.length > 0 ? selectedEmployeeGroup.join(',') : undefined,
         status: employmentStatus || undefined,
         search: debouncedSearch || undefined,
         source: 'existing' as const,
@@ -573,11 +574,11 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
   };
 
   const clearFilters = () => {
-    setSelectedDivision('');
-    setSelectedDepartment('');
-    setSelectedDesignation('');
+    setSelectedDivision([]);
+    setSelectedDepartment([]);
+    setSelectedDesignation([]);
     setEmploymentStatus('');
-    setSelectedEmployeeGroup('');
+    setSelectedEmployeeGroup([]);
     setSearchInput('');
     setDebouncedSearch('');
   };
@@ -727,59 +728,43 @@ export default function PaysheetPageContent({ layout = 'workspace' }: { layout?:
 
         <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-3">
           <div className="flex flex-wrap items-center gap-1.5 p-1.5 bg-slate-100/60 dark:bg-slate-800/50 rounded-xl border border-slate-200/70 dark:border-slate-700/60 backdrop-blur-sm">
-            <select
-              value={selectedDivision}
-              onChange={(e) => setSelectedDivision(e.target.value)}
-              className="h-8 pl-2 pr-7 text-[11px] font-semibold bg-white dark:bg-slate-800 border-0 rounded-lg focus:ring-2 focus:ring-violet-500/20 text-slate-700 dark:text-slate-300 shadow-sm min-w-[108px] max-w-[170px] cursor-pointer"
-            >
-              <option value="">All divisions</option>
-              {divisions.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
-              className="h-8 pl-2 pr-7 text-[11px] font-semibold bg-white dark:bg-slate-800 border-0 rounded-lg focus:ring-2 focus:ring-violet-500/20 text-slate-700 dark:text-slate-300 shadow-sm min-w-[108px] max-w-[170px] cursor-pointer"
-            >
-              <option value="">All departments</option>
-              {departments.map((d) => (
-                <option key={d._id} value={d._id}>
-                  {d.name}
-                </option>
-              ))}
-            </select>
-            {selectedDepartment ? (
-              <select
-                value={selectedDesignation}
-                onChange={(e) => setSelectedDesignation(e.target.value)}
-                className="h-8 pl-2 pr-7 text-[11px] font-semibold bg-white dark:bg-slate-800 border-0 rounded-lg focus:ring-2 focus:ring-violet-500/20 text-slate-700 dark:text-slate-300 shadow-sm min-w-[108px] max-w-[170px] cursor-pointer"
-              >
-                <option value="">All designations</option>
-                {designations.map((d) => (
-                  <option key={d._id} value={d._id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
+            <MultiSelect
+              options={divisions.map((d) => ({ id: d._id, name: d.name }))}
+              selectedIds={selectedDivision}
+              onChange={setSelectedDivision}
+              placeholder="All divisions"
+              compact
+              className="min-w-[120px] max-w-[170px]"
+            />
+            <MultiSelect
+              options={departments.map((d) => ({ id: d._id, name: d.name }))}
+              selectedIds={selectedDepartment}
+              onChange={setSelectedDepartment}
+              placeholder="All departments"
+              compact
+              className="min-w-[125px] max-w-[175px]"
+            />
+            {selectedDepartment.length === 1 ? (
+              <MultiSelect
+                options={designations.map((d) => ({ id: d._id, name: d.name }))}
+                selectedIds={selectedDesignation}
+                onChange={setSelectedDesignation}
+                placeholder="All designations"
+                compact
+                className="min-w-[125px] max-w-[175px]"
+              />
             ) : null}
             {customEmployeeGroupingEnabled && (
-              <select
-                value={selectedEmployeeGroup}
-                onChange={(e) => setSelectedEmployeeGroup(e.target.value)}
-                className="h-8 pl-2 pr-7 text-[11px] font-semibold bg-white dark:bg-slate-800 border-0 rounded-lg focus:ring-2 focus:ring-violet-500/20 text-slate-700 dark:text-slate-300 shadow-sm min-w-[108px] max-w-[170px] cursor-pointer"
-              >
-                <option value="">All groups</option>
-                {employeeGroups
+              <MultiSelect
+                options={employeeGroups
                   .filter((g) => g.isActive !== false)
-                  .map((g) => (
-                    <option key={g._id} value={g._id}>
-                      {g.name}
-                    </option>
-                  ))}
-              </select>
+                  .map((g) => ({ id: g._id, name: g.name }))}
+                selectedIds={selectedEmployeeGroup}
+                onChange={setSelectedEmployeeGroup}
+                placeholder="All groups"
+                compact
+                className="min-w-[115px] max-w-[165px]"
+              />
             )}
             <select
               value={employmentStatus}

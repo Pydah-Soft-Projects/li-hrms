@@ -26,6 +26,7 @@ import { usePathname } from 'next/navigation';
 import { api, Employee } from '@/lib/api';
 import { auth, User as AuthUser } from '@/lib/auth';
 import EmployeeSelect from '@/components/EmployeeSelect';
+import { MultiSelect } from '@/components/MultiSelect';
 
 const COMPLAINTS_PAGE_STORAGE_KEY = 'complaints_page_state_v1';
 
@@ -99,8 +100,8 @@ export default function ComplaintsPage() {
   const [selectedHistoryEmployee, setSelectedHistoryEmployee] = useState<any | null>(null);
   const [historyEmployees, setHistoryEmployees] = useState<any[]>([]);
   const [historyEmpSearch, setHistoryEmpSearch] = useState('');
-  const [historyDivFilter, setHistoryDivFilter] = useState('');
-  const [historyDeptFilter, setHistoryDeptFilter] = useState('');
+  const [historyDivFilter, setHistoryDivFilter] = useState<string[]>([]);
+  const [historyDeptFilter, setHistoryDeptFilter] = useState<string[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -129,12 +130,16 @@ export default function ComplaintsPage() {
   useEffect(() => {
     const load = async () => {
       try {
-        const res = await api.getDepartments(true, historyDivFilter || undefined);
+        const res = await api.getDepartments(true, historyDivFilter.length === 1 ? historyDivFilter[0] : undefined);
         if (res.success) {
           const d = res.data || [];
           setDepartments(d);
-          if (historyDeptFilter && !d.some((x: any) => x._id === historyDeptFilter)) {
-            setHistoryDeptFilter('');
+          if (historyDeptFilter.length > 0) {
+            const validIds = new Set(d.map((x: any) => String(x._id)));
+            const next = historyDeptFilter.filter((id) => validIds.has(String(id)));
+            if (next.length !== historyDeptFilter.length) {
+              setHistoryDeptFilter(next);
+            }
           }
         }
       } catch {}
@@ -150,8 +155,8 @@ export default function ComplaintsPage() {
       try {
         const res = await api.getEmployeesList({
           search: historyEmpSearch || undefined,
-          division_id: historyDivFilter || undefined,
-          department_id: historyDeptFilter || undefined,
+          division_id: historyDivFilter.length > 0 ? historyDivFilter.join(',') : undefined,
+          department_id: historyDeptFilter.length > 0 ? historyDeptFilter.join(',') : undefined,
           is_active: true,
         });
         if (res.success) setHistoryEmployees(res.data || []);
@@ -177,10 +182,18 @@ export default function ComplaintsPage() {
         setHistoryEmpSearch(parsed.historyEmpSearch);
       }
       if (parsed?.historyDivFilter) {
-        setHistoryDivFilter(parsed.historyDivFilter);
+        setHistoryDivFilter(
+          Array.isArray(parsed.historyDivFilter)
+            ? parsed.historyDivFilter
+            : String(parsed.historyDivFilter).split(',').filter(Boolean)
+        );
       }
       if (parsed?.historyDeptFilter) {
-        setHistoryDeptFilter(parsed.historyDeptFilter);
+        setHistoryDeptFilter(
+          Array.isArray(parsed.historyDeptFilter)
+            ? parsed.historyDeptFilter
+            : String(parsed.historyDeptFilter).split(',').filter(Boolean)
+        );
       }
       if (parsed?.startDate) {
         setStartDate(parsed.startDate);
@@ -1065,27 +1078,25 @@ export default function ComplaintsPage() {
             />
           </div>
 
-          <select
-            value={historyDivFilter}
-            onChange={e => { setHistoryDivFilter(e.target.value); setHistoryDeptFilter(''); }}
-            className="min-w-[140px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition-all focus:outline-none focus:ring-2 focus:ring-[var(--ps-accent)]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-          >
-            <option value="">All Divisions</option>
-            {divisions.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
-          </select>
+          <MultiSelect
+            options={divisions.map((d) => ({ id: d._id, name: d.name }))}
+            selectedIds={historyDivFilter}
+            onChange={(vals) => { setHistoryDivFilter(vals); setHistoryDeptFilter([]); }}
+            placeholder="All Divisions"
+            className="min-w-[150px]"
+          />
 
-          <select
-            value={historyDeptFilter}
-            onChange={e => setHistoryDeptFilter(e.target.value)}
-            className="min-w-[150px] rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-xs font-bold text-slate-700 transition-all focus:outline-none focus:ring-2 focus:ring-[var(--ps-accent)]/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-          >
-            <option value="">All Departments</option>
-            {departments.map(d => <option key={d._id} value={d._id}>{d.name}</option>)}
-          </select>
+          <MultiSelect
+            options={departments.map((d) => ({ id: d._id, name: d.name }))}
+            selectedIds={historyDeptFilter}
+            onChange={setHistoryDeptFilter}
+            placeholder="All Departments"
+            className="min-w-[160px]"
+          />
 
-          {(historyDivFilter || historyDeptFilter || historyEmpSearch) && (
+          {(historyDivFilter.length > 0 || historyDeptFilter.length > 0 || historyEmpSearch) && (
             <button
-              onClick={() => { setHistoryDivFilter(''); setHistoryDeptFilter(''); setHistoryEmpSearch(''); }}
+              onClick={() => { setHistoryDivFilter([]); setHistoryDeptFilter([]); setHistoryEmpSearch(''); }}
               className="flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-[10px] font-black uppercase tracking-[0.16em] text-slate-500 transition-all hover:text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-300 dark:hover:text-slate-100"
             >
               <X className="h-3 w-3" /> Clear

@@ -72,12 +72,12 @@ function buildPayrollBulkEmployeeQuery(scopeFilter, divisionId, departmentId, ra
 
   const divs = toObjectIdList(divisionId);
   const depts = toObjectIdList(departmentId);
-  const des = toObjectIdIfValid(designationId);
-  const grp = toObjectIdIfValid(employeeGroupId);
+  const dess = toObjectIdList(designationId);
+  const grps = toObjectIdList(employeeGroupId);
   if (divs.length) andParts.push({ division_id: divs.length === 1 ? divs[0] : { $in: divs } });
   if (depts.length) andParts.push({ department_id: depts.length === 1 ? depts[0] : { $in: depts } });
-  if (des) andParts.push({ designation_id: des });
-  if (grp) andParts.push({ employee_group_id: grp });
+  if (dess.length) andParts.push({ designation_id: dess.length === 1 ? dess[0] : { $in: dess } });
+  if (grps.length) andParts.push({ employee_group_id: grps.length === 1 ? grps[0] : { $in: grps } });
 
   if (andParts.length === 1) return andParts[0];
   return { $and: andParts };
@@ -92,8 +92,10 @@ async function buildPaysheetEmployeeFilter(scopeFilter, divisionId, departmentId
   const { appendEmployeeSearchCondition } = require('../../pay-register/services/payRegisterEmployeeFilter');
   const divArg = divisionId && divisionId !== 'all' ? divisionId : undefined;
   const depArg = departmentId && departmentId !== 'all' ? departmentId : undefined;
-  const desF = toObjectIdIfValid(designationId && designationId !== 'all' ? designationId : null);
-  const grpF = toObjectIdIfValid(employeeGroupId && employeeGroupId !== 'all' ? employeeGroupId : null);
+  const desList = toObjectIdList(designationId);
+  const grpList = toObjectIdList(employeeGroupId);
+  const desClause = desList.length ? { designation_id: desList.length === 1 ? desList[0] : { $in: desList } } : null;
+  const grpClause = grpList.length ? { employee_group_id: grpList.length === 1 ? grpList[0] : { $in: grpList } } : null;
 
   const scope =
     scopeFilter && typeof scopeFilter === 'object' && Object.keys(scopeFilter).length > 0 ? scopeFilter : null;
@@ -102,8 +104,8 @@ async function buildPaysheetEmployeeFilter(scopeFilter, divisionId, departmentId
     const parts = [];
     if (scope) parts.push(scope);
     parts.push(buildPayrollPeriodEmployeeQuery(divArg, depArg, rangeStart, rangeEnd, null));
-    if (desF) parts.push({ designation_id: desF });
-    if (grpF) parts.push({ employee_group_id: grpF });
+    if (desClause) parts.push(desClause);
+    if (grpClause) parts.push(grpClause);
     parts.push({ is_active: false });
     await appendEmployeeSearchCondition(parts, search);
     if (!options.skipSalaryApprovedFilter) {
@@ -114,8 +116,8 @@ async function buildPaysheetEmployeeFilter(scopeFilter, divisionId, departmentId
   }
 
   const conditions = [buildPayrollPeriodEmployeeQuery(divArg, depArg, rangeStart, rangeEnd, scope)];
-  if (desF) conditions.push({ designation_id: desF });
-  if (grpF) conditions.push({ employee_group_id: grpF });
+  if (desClause) conditions.push(desClause);
+  if (grpClause) conditions.push(grpClause);
   if (status === 'active') conditions.push({ is_active: true });
   if (!options.skipSalaryApprovedFilter) {
     const { salaryApprovedQueryFragment } = require('../../shared/utils/salaryPendingUtils');

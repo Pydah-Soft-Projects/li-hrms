@@ -117,10 +117,19 @@ exports.getPayrollBatches = async (req, res) => {
     try {
         const { month, departmentId, divisionId, status, page = 1, limit = 20 } = req.query;
 
+        const parseMultiIds = (raw) => {
+            if (!raw || raw === 'all') return [];
+            const parts = Array.isArray(raw) ? raw : String(raw).split(',');
+            return parts.map((v) => String(v || '').trim()).filter((v) => v && v !== 'all');
+        };
         const query = {};
         if (month) query.month = month;
-        if (departmentId) query.department = departmentId;
-        if (divisionId) query.division = divisionId;
+        const deptIds = parseMultiIds(departmentId);
+        if (deptIds.length === 1) query.department = deptIds[0];
+        else if (deptIds.length > 1) query.department = { $in: deptIds };
+        const divIds = parseMultiIds(divisionId);
+        if (divIds.length === 1) query.division = divIds[0];
+        else if (divIds.length > 1) query.division = { $in: divIds };
         if (status) query.status = status;
 
         // Apply Scope Filter from Middleware if present

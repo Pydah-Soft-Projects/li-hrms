@@ -3134,12 +3134,22 @@ exports.listLeaveRegister = async (req, res) => {
         ? parseInt(String(yearQ), 10)
         : null;
 
+    const toIdOrList = (raw) => {
+      if (!raw) return undefined;
+      const parts = (Array.isArray(raw) ? raw : String(raw).split(','))
+        .map((s) => s.trim())
+        .filter((s) => s && mongoose.Types.ObjectId.isValid(s))
+        .map((s) => new mongoose.Types.ObjectId(s));
+      if (parts.length === 0) return undefined;
+      return parts.length === 1 ? parts[0] : parts;
+    };
+
     const filters = {
       financialYear: financialYear && String(financialYear).trim() ? String(financialYear).trim() : undefined,
-      divisionId: divisionId && mongoose.Types.ObjectId.isValid(String(divisionId)) ? new mongoose.Types.ObjectId(String(divisionId)) : undefined,
-      departmentId: departmentId && mongoose.Types.ObjectId.isValid(String(departmentId)) ? new mongoose.Types.ObjectId(String(departmentId)) : undefined,
-      designationId: designationId && mongoose.Types.ObjectId.isValid(String(designationId)) ? new mongoose.Types.ObjectId(String(designationId)) : undefined,
-      employee_group_id: employee_group_id && mongoose.Types.ObjectId.isValid(String(employee_group_id)) ? new mongoose.Types.ObjectId(String(employee_group_id)) : undefined,
+      divisionId: toIdOrList(divisionId),
+      departmentId: toIdOrList(departmentId),
+      designationId: toIdOrList(designationId),
+      employee_group_id: toIdOrList(employee_group_id),
       employeeId: employeeId && mongoose.Types.ObjectId.isValid(String(employeeId)) ? new mongoose.Types.ObjectId(String(employeeId)) : undefined,
       empNo: empNo && String(empNo).trim() ? String(empNo).trim() : undefined,
       searchTerm: search && String(search).trim() ? String(search).trim() : undefined,

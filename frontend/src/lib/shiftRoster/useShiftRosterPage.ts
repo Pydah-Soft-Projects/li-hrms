@@ -69,10 +69,11 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   const [divisions, setDivisions] = useState<any[]>([]);
   const [departments, setDepartments] = useState<any[]>([]);
   const [designations, setDesignations] = useState<Designation[]>([]);
-  const [selectedDivision, setSelectedDivision] = useState(initialUrl.division || '');
-  const [selectedDept, setSelectedDept] = useState(initialUrl.dept || '');
-  const [selectedDesignation, setSelectedDesignation] = useState(initialUrl.designation || '');
-  const [selectedGroup, setSelectedGroup] = useState(initialUrl.group || '');
+  const parseFilterIds = (v?: string) => (v ? v.split(',').map((s) => s.trim()).filter(Boolean) : []);
+  const [selectedDivision, setSelectedDivision] = useState<string[]>(() => parseFilterIds(initialUrl.division));
+  const [selectedDept, setSelectedDept] = useState<string[]>(() => parseFilterIds(initialUrl.dept));
+  const [selectedDesignation, setSelectedDesignation] = useState<string[]>(() => parseFilterIds(initialUrl.designation));
+  const [selectedGroup, setSelectedGroup] = useState<string[]>(() => parseFilterIds(initialUrl.group));
   const [employeeGroups, setEmployeeGroups] = useState<any[]>([]);
   const [filterScopedGroups, setFilterScopedGroups] = useState<any[] | null>(null);
   const [selectedShiftForAssign, setSelectedShiftForAssign] = useState('');
@@ -151,10 +152,10 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   const rosterUrlFilters = useMemo(
     () => ({
       month,
-      division: selectedDivision || undefined,
-      dept: selectedDept || undefined,
-      designation: selectedDesignation || undefined,
-      group: selectedGroup || undefined,
+      division: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+      dept: selectedDept.length > 0 ? selectedDept.join(',') : undefined,
+      designation: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
+      group: selectedGroup.length > 0 ? selectedGroup.join(',') : undefined,
       q: searchQuery.trim() || undefined,
       page: page > 1 ? page : undefined,
       tab: activeTab === 'assigned' ? ('assigned' as const) : undefined,
@@ -316,16 +317,16 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   }, [month, holidaysGraceful]);
 
   useEffect(() => {
-    if (!selectedDivision && !selectedDept && !selectedDesignation) {
+    if (selectedDivision.length === 0 && selectedDept.length === 0 && selectedDesignation.length === 0) {
       setFilterScopedGroups(null);
       return;
     }
     let cancelled = false;
     api
       .getEmployeeGroupsForRosterFilters({
-        division_id: selectedDivision || undefined,
-        department_id: selectedDept || undefined,
-        designation_id: selectedDesignation || undefined,
+        division_id: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
+        department_id: selectedDept.length > 0 ? selectedDept.join(',') : undefined,
+        designation_id: selectedDesignation.length > 0 ? selectedDesignation.join(',') : undefined,
         startDate: cycleDates?.startDate,
         endDate: cycleDates?.endDate,
       })
@@ -810,10 +811,12 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   const handleExportExcel = async () => {
     const exportToast = toast.loading('Preparing export...');
     try {
-      const divisionName = selectedDivision
-        ? divisions.find((d) => d._id === selectedDivision)?.name || 'Division'
+      const divisionName = selectedDivision.length > 0
+        ? selectedDivision.map((id) => divisions.find((d) => d._id === id)?.name).filter(Boolean).join('_') || 'Division'
         : 'All';
-      const deptName = selectedDept ? departments.find((d) => d._id === selectedDept)?.name || 'Dept' : 'All';
+      const deptName = selectedDept.length > 0
+        ? selectedDept.map((id) => departments.find((d) => d._id === id)?.name).filter(Boolean).join('_') || 'Dept'
+        : 'All';
       const exportEmpParams = buildEmployeeListParams({ ...listQuery, page: 1, limit: 500 });
       const allEmpsRes = await (async () => {
         const all: Employee[] = [];
@@ -922,13 +925,16 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   );
 
   const filteredDepartments = useMemo(() => {
-    if (!selectedDivision) return departments;
-    const selectedDivisionData = divisions.find((div: { _id: string }) => div?._id === selectedDivision);
-    const linkedDepartmentIds = new Set(
-      (selectedDivisionData?.departments || [])
-        .map((dept: { _id?: string } | string) => (typeof dept === 'string' ? dept : dept?._id))
-        .filter(Boolean)
-    );
+    if (selectedDivision.length === 0) return departments;
+    const selectedDivSet = new Set(selectedDivision.map(String));
+    const linkedDepartmentIds = new Set<string>();
+    selectedDivision.forEach((divId) => {
+      const selectedDivisionData = divisions.find((div: { _id: string }) => String(div?._id) === String(divId));
+      (selectedDivisionData?.departments || []).forEach((dept: { _id?: string } | string) => {
+        const id = typeof dept === 'string' ? dept : dept?._id;
+        if (id) linkedDepartmentIds.add(String(id));
+      });
+    });
     return departments.filter((dept: { _id: string; divisions?: unknown[] }) => {
       const deptDivisionIds = Array.isArray(dept?.divisions)
         ? dept.divisions
@@ -938,18 +944,20 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
             })
             .filter(Boolean)
         : [];
-      return deptDivisionIds.includes(selectedDivision) || linkedDepartmentIds.has(dept?._id);
+      return deptDivisionIds.some((id) => selectedDivSet.has(String(id))) || linkedDepartmentIds.has(String(dept?._id));
     });
   }, [departments, divisions, selectedDivision]);
 
   useEffect(() => {
-    if (!selectedDept) return;
-    if (!filteredDepartments.some((dept: { _id: string }) => dept._id === selectedDept)) setSelectedDept('');
+    if (selectedDept.length === 0) return;
+    const validIds = new Set(filteredDepartments.map((d: { _id: string }) => String(d._id)));
+    const next = selectedDept.filter((id) => validIds.has(String(id)));
+    if (next.length !== selectedDept.length) setSelectedDept(next);
   }, [filteredDepartments, selectedDept]);
 
   const filteredDesignations = useMemo(() => {
-    const selectedDeptIds = selectedDept
-      ? new Set([String(selectedDept)])
+    const selectedDeptIds = selectedDept.length > 0
+      ? new Set(selectedDept.map(String))
       : new Set(filteredDepartments.map((dept: { _id: string }) => String(dept._id)));
     const linkedDesignationIds = new Set<string>();
     filteredDepartments.forEach((dept: { _id: string; designations?: unknown[] }) => {
@@ -973,21 +981,26 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
   }, [designations, filteredDepartments, selectedDept]);
 
   useEffect(() => {
-    if (!selectedDesignation) return;
-    if (!filteredDesignations.some((d) => d._id === selectedDesignation)) setSelectedDesignation('');
+    if (selectedDesignation.length === 0) return;
+    const validIds = new Set(filteredDesignations.map((d) => String(d._id)));
+    const next = selectedDesignation.filter((id) => validIds.has(String(id)));
+    if (next.length !== selectedDesignation.length) setSelectedDesignation(next);
   }, [filteredDesignations, selectedDesignation]);
 
   const groupsForDropdown = useMemo(() => {
     if (!filterScopedGroups) return employeeGroups;
     const allowed = new Set(filterScopedGroups.map((g: { _id: string }) => String(g._id)));
+    const selectedGroupSet = new Set(selectedGroup.map(String));
     return employeeGroups.filter(
-      (g: { _id: string }) => allowed.has(String(g._id)) || (selectedGroup && String(g._id) === selectedGroup)
+      (g: { _id: string }) => allowed.has(String(g._id)) || selectedGroupSet.has(String(g._id))
     );
   }, [employeeGroups, filterScopedGroups, selectedGroup]);
 
   useEffect(() => {
-    if (!selectedGroup) return;
-    if (!groupsForDropdown.some((g: { _id: string }) => g._id === selectedGroup)) setSelectedGroup('');
+    if (selectedGroup.length === 0) return;
+    const validIds = new Set(groupsForDropdown.map((g: { _id: string }) => String(g._id)));
+    const next = selectedGroup.filter((id) => validIds.has(String(id)));
+    if (next.length !== selectedGroup.length) setSelectedGroup(next);
   }, [groupsForDropdown, selectedGroup]);
 
   const handleSearchSubmit = useCallback(() => {
@@ -1012,8 +1025,8 @@ export function useShiftRosterPage(options: UseShiftRosterPageOptions = {}) {
     try {
       const res = await api.autoFillNextCycleRoster({
         targetMonth: nextMonth,
-        departmentId: selectedDept || undefined,
-        divisionId: selectedDivision || undefined,
+        departmentId: selectedDept.length > 0 ? selectedDept.join(',') : undefined,
+        divisionId: selectedDivision.length > 0 ? selectedDivision.join(',') : undefined,
       });
       const data = res?.data;
       if (res?.success && data) {

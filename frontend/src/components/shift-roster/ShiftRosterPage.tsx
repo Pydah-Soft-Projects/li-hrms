@@ -207,7 +207,7 @@ export default function ShiftRosterPage({ holidaysGraceful }: UseShiftRosterPage
           }}
           employees={p.employees}
           departments={p.departments}
-          selectedDept={p.selectedDept}
+          selectedDept={p.selectedDept.length === 1 ? p.selectedDept[0] : ''}
           templates={p.templates}
           onRefreshTemplates={p.refreshTemplates}
           onCopyFromEmployee={p.handleCopyFromEmployee}

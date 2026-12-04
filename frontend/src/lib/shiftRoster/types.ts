@@ -13,17 +13,17 @@ export type RosterCell = {
 export type RosterState = Map<string, Record<string, RosterCell>>;
 
 export interface RosterFiltersProps {
-  selectedDivision: string;
-  setSelectedDivision: (val: string) => void;
+  selectedDivision: string[];
+  setSelectedDivision: (val: string[]) => void;
   divisions: Array<{ _id: string; name: string }>;
-  selectedDept: string;
-  setSelectedDept: (val: string) => void;
+  selectedDept: string[];
+  setSelectedDept: (val: string[]) => void;
   departments: Array<{ _id: string; name: string }>;
-  selectedDesignation: string;
-  setSelectedDesignation: (val: string) => void;
+  selectedDesignation: string[];
+  setSelectedDesignation: (val: string[]) => void;
   designations: Array<{ _id: string; name: string }>;
-  selectedGroup: string;
-  setSelectedGroup: (val: string) => void;
+  selectedGroup: string[];
+  setSelectedGroup: (val: string[]) => void;
   groups: any[];
   month: string;
   setMonth: (val: string) => void;
@@ -99,10 +99,10 @@ export type CycleDates = { startDate: string; endDate: string; label: string };
 export type RosterListQuery = {
   page: number;
   limit: number;
-  selectedDept: string;
-  selectedDivision: string;
-  selectedDesignation: string;
-  selectedGroup: string;
+  selectedDept: string[];
+  selectedDivision: string[];
+  selectedDesignation: string[];
+  selectedGroup: string[];
   searchQuery: string;
   cycleDates: CycleDates | null;
 };

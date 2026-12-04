@@ -63,15 +63,15 @@ describe('transportLateInValidationService', () => {
     expect(daily.shifts[0].isLateIn).toBe(true);
   });
 
-  test('does not consider employee when punchIn is BEFORE bus arrival time', async () => {
+  test('waives late-in when punchIn is before bus arrival time (within bus grace deadline)', async () => {
     const daily = makeDaily('2026-12-03T08:40:00+05:30', 10);
     const res = await evaluateTransportLateIn(daily, {
       settings: { transportValidation: { isEnabled: true, graceMinutesAfterBusArrival: 15 } },
       fetchBusArrival: async () => ({ hasPass: true, busId: 'AP-39-VA-1852', firstInTime: '08:45' }),
     });
 
-    expect(res.status).toBe('before_bus');
-    expect(res.waived).toBe(false);
+    expect(res.status).toBe('within_grace');
+    expect(res.waived).toBe(true);
     expect(daily.shifts[0].isLateIn).toBe(true);
     expect(daily.shifts[0].lateInMinutes).toBe(10);
   });

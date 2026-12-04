@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, Employee } from '@/lib/api';
 import TodayBirthdayTicker from '@/components/employee-birthdays/TodayBirthdayTicker';
+import { MultiSelect } from '@/components/MultiSelect';
 import {
   Cake,
   CalendarClock,
@@ -257,8 +258,8 @@ export default function EmployeeBirthdaysPage() {
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [selectedCalendarDate, setSelectedCalendarDate] = useState(toDateInputValue(new Date()));
-  const [divisionFilter, setDivisionFilter] = useState('all');
-  const [departmentFilter, setDepartmentFilter] = useState('all');
+  const [divisionFilter, setDivisionFilter] = useState<string[]>([]);
+  const [departmentFilter, setDepartmentFilter] = useState<string[]>([]);
 
   const fetchEmployees = async (opts?: { blocking?: boolean }) => {
     const blocking = opts?.blocking ?? readBirthdayEmployeesCache() === null;
@@ -348,8 +349,8 @@ export default function EmployeeBirthdaysPage() {
             : selectedRange === 'tomorrow'
               ? matchesTomorrow
               : matchesMonth;
-      const matchesDivision = divisionFilter === 'all' || emp.divisionName === divisionFilter;
-      const matchesDepartment = departmentFilter === 'all' || emp.departmentName === departmentFilter;
+      const matchesDivision = divisionFilter.length === 0 || divisionFilter.includes(emp.divisionName);
+      const matchesDepartment = departmentFilter.length === 0 || departmentFilter.includes(emp.departmentName);
       return matchesSearch && matchesRange && matchesDivision && matchesDepartment;
     });
   }, [birthdayEmployees, search, selectedMonth, selectedRange, divisionFilter, departmentFilter, today, tomorrow]);
@@ -707,35 +708,21 @@ export default function EmployeeBirthdaysPage() {
             </div>
 
             <div className="relative lg:col-span-2">
-              <Building2 className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <select
-                value={divisionFilter}
-                onChange={(e) => setDivisionFilter(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition-colors focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                <option value="all">All divisions</option>
-                {divisions.map((division) => (
-                  <option key={division} value={division}>
-                    {division}
-                  </option>
-                ))}
-              </select>
+              <MultiSelect
+                options={divisions.map((division) => ({ id: division, name: division }))}
+                selectedIds={divisionFilter}
+                onChange={setDivisionFilter}
+                placeholder="All divisions"
+              />
             </div>
 
             <div className="relative lg:col-span-2">
-              <Building className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <select
-                value={departmentFilter}
-                onChange={(e) => setDepartmentFilter(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-800 outline-none transition-colors focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                <option value="all">All departments</option>
-                {departments.map((department) => (
-                  <option key={department} value={department}>
-                    {department}
-                  </option>
-                ))}
-              </select>
+              <MultiSelect
+                options={departments.map((department) => ({ id: department, name: department }))}
+                selectedIds={departmentFilter}
+                onChange={setDepartmentFilter}
+                placeholder="All departments"
+              />
             </div>
           </div>
         </div>
