@@ -5892,6 +5892,26 @@ export const api = {
     });
   },
 
+  bulkAssignPayRegisterDailyRecords: async (
+    employeeId: string,
+    month: string,
+    data: {
+      fromDate: string;
+      toDate: string;
+      status: string;
+      leaveType?: string | null;
+      leaveNature?: string | null;
+      shiftId?: string | null;
+      shiftName?: string | null;
+      remarks?: string | null;
+    }
+  ) => {
+    return apiRequest<any>(`/pay-register/${employeeId}/${month}/daily-range`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+
   syncPayRegister: async (
     employeeId: string,
     month: string,

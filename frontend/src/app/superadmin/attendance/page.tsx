@@ -3512,11 +3512,25 @@ export default function AttendancePage() {
                         const splitStatus = buildSplitCellStatus(record);
 
                         const hasData = record && record.status !== '-';
-                        const isLate = hasData && (
+                        const isHolidayOrWeekOff = Boolean(
+                          record && (
+                            record.status === 'HOLIDAY' ||
+                            record.status === 'WEEK_OFF' ||
+                            (record as any).rosterFirstHalfNonWorking === 'HOL' ||
+                            (record as any).rosterFirstHalfNonWorking === 'WO' ||
+                            (record as any).rosterSecondHalfNonWorking === 'HOL' ||
+                            (record as any).rosterSecondHalfNonWorking === 'WO' ||
+                            splitStatus?.top === 'H' ||
+                            splitStatus?.top === 'WO' ||
+                            splitStatus?.bottom === 'H' ||
+                            splitStatus?.bottom === 'WO'
+                          )
+                        );
+                        const isLate = hasData && !isHolidayOrWeekOff && (
                           (record && (record as any).lateInMinutes != null && (record as any).lateInMinutes > 0) ||
                           (shifts && shifts.some((s: any) => s.lateInMinutes != null && s.lateInMinutes > 0))
                         );
-                        const isEarlyOut = hasData && (
+                        const isEarlyOut = hasData && !isHolidayOrWeekOff && (
                           (record && (record as any).earlyOutMinutes != null && (record as any).earlyOutMinutes > 0) ||
                           (shifts && shifts.some((s: any) => s.earlyOutMinutes != null && s.earlyOutMinutes > 0))
                         );

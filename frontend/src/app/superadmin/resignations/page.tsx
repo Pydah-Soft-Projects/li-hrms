@@ -810,6 +810,7 @@ export default function SuperAdminResignationsPage() {
   const [newLeftDate, setNewLeftDate] = useState('');
   const [detailLwdEditMode, setDetailLwdEditMode] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
+  const [actionLoading, setActionLoading] = useState(false);
 
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [applyEmployees, setApplyEmployees] = useState<{ emp_no: string; name: string }[]>([]);
@@ -1233,26 +1234,35 @@ export default function SuperAdminResignationsPage() {
   };
 
   const handleDetailAction = async (action: 'approve' | 'reject') => {
-    if (!selectedRequest) return;
+    if (!selectedRequest || actionLoading) return;
+    setActionLoading(true);
     try {
-      const response = await api.approveResignationRequest(selectedRequest._id, { 
-        action, 
+      const reqType = selectedRequest.requestType;
+      const response = await api.approveResignationRequest(selectedRequest._id, {
+        action,
         comments: actionComment,
         newLeftDate: action === 'approve' && newLeftDate !== (selectedRequest.leftDate ? selectedRequest.leftDate.split('T')[0] : '') ? newLeftDate : undefined
       });
       if (response.success) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Done',
-          text: action === 'approve' ? 'Resignation approved.' : 'Resignation rejected.',
-          timer: 2000,
-          showConfirmButton: false,
-        });
         setShowDetailDialog(false);
         setSelectedRequest(null);
         setActionComment('');
         setDetailLwdEditMode(false);
-        loadData();
+        await loadData();
+        Swal.fire({
+          icon: 'success',
+          title: 'Done',
+          text:
+            action === 'approve'
+              ? reqType === 'termination'
+                ? 'Termination consented and approved.'
+                : 'Request approved.'
+              : reqType === 'termination'
+                ? 'Termination rejected.'
+                : 'Request rejected.',
+          timer: 2000,
+          showConfirmButton: false,
+        });
       } else {
         Swal.fire({
           icon: 'error',
@@ -1267,6 +1277,8 @@ export default function SuperAdminResignationsPage() {
         title: 'Error',
         text: error.message || 'Action failed',
       });
+    } finally {
+      setActionLoading(false);
     }
   };
 
@@ -3389,17 +3401,19 @@ export default function SuperAdminResignationsPage() {
                 <div className="flex gap-2">
                   <button
                     type="button"
+                    disabled={actionLoading}
                     onClick={() => handleDetailAction('approve')}
-                    className={`flex-1 py-2 text-white text-sm font-bold rounded-lg transition-all ${selectedRequest.requestType === 'termination' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-green-600 hover:bg-green-700'}`}
+                    className={`flex-1 py-2 text-white text-sm font-bold rounded-lg transition-all disabled:opacity-60 disabled:cursor-not-allowed ${selectedRequest.requestType === 'termination' ? 'bg-rose-600 hover:bg-rose-700' : 'bg-green-600 hover:bg-green-700'}`}
                   >
-                    {selectedRequest.requestType === 'termination' ? 'Consent Termination' : 'Approve'}
+                    {actionLoading ? 'Processing…' : selectedRequest.requestType === 'termination' ? 'Consent Termination' : 'Approve'}
                   </button>
                   <button
                     type="button"
+                    disabled={actionLoading}
                     onClick={() => handleDetailAction('reject')}
-                    className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-lg"
+                    className="flex-1 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-lg disabled:opacity-60 disabled:cursor-not-allowed"
                   >
-                    Reject
+                    {actionLoading ? 'Processing…' : 'Reject'}
                   </button>
                 </div>
               </div>

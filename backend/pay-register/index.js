@@ -57,6 +57,9 @@ router.put('/:employeeId/:month', payRegisterController.updatePayRegister);
 // Update single daily record
 router.put('/:employeeId/:month/daily/:date', payRegisterController.updateDailyRecord);
 
+// Bulk assign status across a date range for an individual employee
+router.put('/:employeeId/:month/daily-range', payRegisterController.bulkAssignDailyRecords);
+
 // Sync pay register from sources
 router.post('/:employeeId/:month/sync', payRegisterController.syncPayRegister);
 

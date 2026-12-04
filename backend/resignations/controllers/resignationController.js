@@ -644,9 +644,13 @@ exports.approveResignationRequest = async (req, res) => {
 
         try {
           const { recalculateOnResignationLeftDate } = require('../../attendance/services/summaryCalculationService');
-          await recalculateOnResignationLeftDate(emp._id, emp.emp_no, emp.leftDate, { mode: 'set' });
+          Promise.resolve(
+            recalculateOnResignationLeftDate(emp._id, emp.emp_no, emp.leftDate, { mode: 'set' })
+          ).catch((recalcErr) => {
+            console.error('Failed to recalculate monthly summary after resignation approval:', recalcErr.message);
+          });
         } catch (recalcErr) {
-          console.error('Failed to recalculate monthly summary after resignation approval:', recalcErr.message);
+          console.error('Failed to schedule monthly summary recalculation after resignation approval:', recalcErr.message);
         }
 
         // If LWD is already in the past (or termination with past LWD), offboard biometric now.

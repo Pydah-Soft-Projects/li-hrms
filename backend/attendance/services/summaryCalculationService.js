@@ -1557,11 +1557,18 @@ async function calculateMonthlySummary(employeeId, emp_no, year, monthNumber, pe
         });
       }
 
-      // 3. Lates & Early Outs (on PRESENT, HALF_DAY, OD, and PARTIAL attended days)
+      // 3. Lates & Early Outs (on PRESENT, HALF_DAY, OD, and PARTIAL attended days; skip full or half-day WO/HOL)
+      const hasRosterNonWorkingHalf = Boolean(
+        day.rosterFirstHalfHOL ||
+        day.rosterSecondHalfHOL ||
+        day.rosterFirstHalfWO ||
+        day.rosterSecondHalfWO
+      );
       const isAttendedDay =
         day.attendance &&
         !day.isWO &&
         !day.isHOL &&
+        !hasRosterNonWorkingHalf &&
         ['PRESENT', 'HALF_DAY', 'OD', 'PARTIAL'].includes(day.attendance.status);
 
       if (isAttendedDay) {

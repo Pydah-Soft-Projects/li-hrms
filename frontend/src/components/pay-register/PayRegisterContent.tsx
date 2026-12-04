@@ -585,6 +585,34 @@ export function PayRegisterContent({
   const [editData, setEditData] = useState<Partial<DailyRecord>>({});
   const [isHalfDayMode, setIsHalfDayMode] = useState(false);
 
+  // Bulk assign date-range modal state (for an individual employee)
+  const [showBulkAssignModal, setShowBulkAssignModal] = useState(false);
+  const [bulkAssignTarget, setBulkAssignTarget] = useState<{
+    employeeId: string;
+    employeeName: string;
+    empNo: string;
+    minDate: string;
+    maxDate: string;
+  } | null>(null);
+  const [bulkAssignForm, setBulkAssignForm] = useState<{
+    fromDate: string;
+    toDate: string;
+    status: string;
+    leaveType: string;
+    leaveNature: string;
+    shiftId: string;
+    remarks: string;
+  }>({
+    fromDate: '',
+    toDate: '',
+    status: 'present',
+    leaveType: '',
+    leaveNature: '',
+    shiftId: '',
+    remarks: '',
+  });
+  const [bulkAssignSaving, setBulkAssignSaving] = useState(false);
+
   // Pagination State
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
@@ -1319,6 +1347,99 @@ export function PayRegisterContent({
       });
     } finally {
       setSaving({ ...saving, [editingRecord.employeeId]: false });
+    }
+  };
+
+  const openBulkAssignModal = (employee: Employee, pr: PayRegisterSummary) => {
+    const periodStart = pr.startDate || daysArray[0] || '';
+    const periodEnd = pr.endDate || daysArray[daysArray.length - 1] || '';
+    const dojYmd = (employee as any)?.doj ? normalizeToISTYmd((employee as any).doj) : null;
+    const leftYmd = (employee as any)?.leftDate ? normalizeToISTYmd((employee as any).leftDate) : null;
+    const minDate = dojYmd && dojYmd > periodStart ? dojYmd : periodStart;
+    const maxDate = leftYmd && leftYmd < periodEnd ? leftYmd : periodEnd;
+    setBulkAssignTarget({
+      employeeId: employee._id,
+      employeeName: employee.employee_name,
+      empNo: employee.emp_no,
+      minDate,
+      maxDate: maxDate < minDate ? minDate : maxDate,
+    });
+    setBulkAssignForm({
+      fromDate: minDate,
+      toDate: maxDate < minDate ? minDate : maxDate,
+      status: 'present',
+      leaveType: '',
+      leaveNature: '',
+      shiftId: '',
+      remarks: '',
+    });
+    setShowBulkAssignModal(true);
+  };
+
+  const handleSaveBulkAssign = async () => {
+    if (!bulkAssignTarget) return;
+    if (!bulkAssignForm.fromDate || !bulkAssignForm.toDate) {
+      Swal.fire({ icon: 'warning', title: 'Missing Dates', text: 'Please select both From and To dates.' });
+      return;
+    }
+    if (bulkAssignForm.fromDate > bulkAssignForm.toDate) {
+      Swal.fire({ icon: 'warning', title: 'Invalid Range', text: 'From date cannot be after To date.' });
+      return;
+    }
+    if (bulkAssignForm.status === 'leave' && !bulkAssignForm.leaveType) {
+      Swal.fire({ icon: 'warning', title: 'Leave Type Required', text: 'Please select a Leave Type.' });
+      return;
+    }
+
+    setBulkAssignSaving(true);
+    try {
+      const selectedShift = bulkAssignForm.shiftId
+        ? shifts.find((s) => s._id === bulkAssignForm.shiftId)
+        : undefined;
+      const response = await api.bulkAssignPayRegisterDailyRecords(
+        bulkAssignTarget.employeeId,
+        monthStr,
+        {
+          fromDate: bulkAssignForm.fromDate,
+          toDate: bulkAssignForm.toDate,
+          status: bulkAssignForm.status,
+          leaveType: bulkAssignForm.status === 'leave' ? bulkAssignForm.leaveType : null,
+          leaveNature: bulkAssignForm.status === 'leave' ? (bulkAssignForm.leaveNature || null) : null,
+          shiftId: (bulkAssignForm.status === 'present' || bulkAssignForm.status === 'od') && bulkAssignForm.shiftId ? bulkAssignForm.shiftId : null,
+          shiftName: selectedShift?.name || null,
+          remarks: bulkAssignForm.remarks.trim() || null,
+        }
+      );
+      if (response.success) {
+        await loadPayRegisters();
+        setShowBulkAssignModal(false);
+        setBulkAssignTarget(null);
+        const updatedDates = (response as any).updatedDates;
+        const count = Array.isArray(updatedDates) ? updatedDates.length : 0;
+        Swal.fire({
+          icon: 'success',
+          title: 'Bulk Assigned',
+          text: `Updated ${count} day(s) for ${bulkAssignTarget.employeeName}`,
+          timer: 2500,
+          showConfirmButton: false,
+          toast: true,
+          position: 'top-end',
+        });
+      } else {
+        Swal.fire({
+          icon: 'error',
+          title: 'Bulk Assign Failed',
+          text: response.error || response.message || 'Failed to bulk assign status',
+        });
+      }
+    } catch (err: any) {
+      Swal.fire({
+        icon: 'error',
+        title: 'Bulk Assign Failed',
+        text: err.message || 'Failed to bulk assign status',
+      });
+    } finally {
+      setBulkAssignSaving(false);
     }
   };
 
@@ -3792,6 +3913,20 @@ export function PayRegisterContent({
                                     </Link>
                                   )}
 
+                                  {!isLocked && !pr.isStub && employee && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openBulkAssignModal(employee, pr);
+                                      }}
+                                      className="rounded-md px-2 py-1 text-[9px] font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 dark:text-indigo-200 dark:bg-indigo-900/40 dark:border-indigo-700 dark:hover:bg-indigo-900/60 transition-all"
+                                      title="Bulk assign status for a date range"
+                                    >
+                                      Bulk Assign
+                                    </button>
+                                  )}
+
                                   {!isFrozenOrComplete && (
                                     <div />
                                   )}
@@ -4015,7 +4150,14 @@ export function PayRegisterContent({
                                             {formatHalfSplitCell(record)}
                                           </div>
                                         )}
-                                        {activeTable === 'all' && (record.isLate || record.isEarlyOut) && (
+                                        {activeTable === 'all' &&
+                                          (record.isLate || record.isEarlyOut) &&
+                                          record.status !== 'holiday' &&
+                                          record.status !== 'week_off' &&
+                                          record.firstHalf?.status !== 'holiday' &&
+                                          record.firstHalf?.status !== 'week_off' &&
+                                          record.secondHalf?.status !== 'holiday' &&
+                                          record.secondHalf?.status !== 'week_off' && (
                                           <div className="text-[7px] font-medium text-amber-600 dark:text-amber-400 mt-0.5" title={[record.isLate && 'Late', record.isEarlyOut && 'Early out'].filter(Boolean).join(', ')}>
                                             {record.isLate && 'L'}
                                             {record.isLate && record.isEarlyOut && ' '}
@@ -5068,6 +5210,173 @@ export function PayRegisterContent({
             </label>
           </div>
         </LoanDetailDialogBody>
+      </LoanDetailDialog>
+      <LoanDetailDialog
+        open={showBulkAssignModal && !!bulkAssignTarget}
+        onClose={() => {
+          if (!bulkAssignSaving) {
+            setShowBulkAssignModal(false);
+            setBulkAssignTarget(null);
+          }
+        }}
+        maxWidth="max-w-lg"
+      >
+        {bulkAssignTarget && (
+          <>
+            <LoanDetailDialogHeader
+              badge="Date range"
+              title="Bulk Assign Status"
+              subtitle={`${bulkAssignTarget.employeeName} (${bulkAssignTarget.empNo})`}
+              onClose={() => {
+                if (!bulkAssignSaving) {
+                  setShowBulkAssignModal(false);
+                  setBulkAssignTarget(null);
+                }
+              }}
+            />
+            <LoanDetailDialogBody>
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      From Date
+                    </label>
+                    <input
+                      type="date"
+                      min={bulkAssignTarget.minDate}
+                      max={bulkAssignTarget.maxDate}
+                      value={bulkAssignForm.fromDate}
+                      onChange={(e) => setBulkAssignForm({ ...bulkAssignForm, fromDate: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      To Date
+                    </label>
+                    <input
+                      type="date"
+                      min={bulkAssignForm.fromDate || bulkAssignTarget.minDate}
+                      max={bulkAssignTarget.maxDate}
+                      value={bulkAssignForm.toDate}
+                      onChange={(e) => setBulkAssignForm({ ...bulkAssignForm, toDate: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Status
+                  </label>
+                  <select
+                    value={bulkAssignForm.status}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value;
+                      setBulkAssignForm({
+                        ...bulkAssignForm,
+                        status: nextStatus,
+                        leaveType: nextStatus === 'leave' ? bulkAssignForm.leaveType : '',
+                        leaveNature: nextStatus === 'leave' ? bulkAssignForm.leaveNature : '',
+                        shiftId: nextStatus === 'present' || nextStatus === 'od' ? bulkAssignForm.shiftId : '',
+                      });
+                    }}
+                    className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                  >
+                    <option value="present">Present (PD)</option>
+                    <option value="absent">Absent (A)</option>
+                    <option value="leave">Leave (L)</option>
+                    <option value="od">On Duty (OD)</option>
+                    <option value="holiday">Holiday (H)</option>
+                    <option value="week_off">Week Off (WO)</option>
+                  </select>
+                </div>
+
+                {bulkAssignForm.status === 'leave' && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Leave Type
+                    </label>
+                    <select
+                      value={bulkAssignForm.leaveType}
+                      onChange={(e) => {
+                        const code = e.target.value;
+                        const resolvedNature = resolveLeaveNatureFromLeaveTypeCode(code, leaveTypes);
+                        setBulkAssignForm({
+                          ...bulkAssignForm,
+                          leaveType: code,
+                          leaveNature: resolvedNature || 'paid',
+                        });
+                      }}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                    >
+                      <option value="">Select leave type</option>
+                      {leaveTypes.map((lt: any) => (
+                        <option key={lt._id || lt.code} value={lt.code}>
+                          {lt.name ? `${lt.name} (${lt.code})` : lt.code}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                {(bulkAssignForm.status === 'present' || bulkAssignForm.status === 'od') && shifts.length > 0 && (
+                  <div>
+                    <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                      Shift (optional)
+                    </label>
+                    <select
+                      value={bulkAssignForm.shiftId}
+                      onChange={(e) => setBulkAssignForm({ ...bulkAssignForm, shiftId: e.target.value })}
+                      className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                    >
+                      <option value="">Keep / No shift</option>
+                      {shifts.map((s) => (
+                        <option key={s._id} value={s._id}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Remarks (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={bulkAssignForm.remarks}
+                    onChange={(e) => setBulkAssignForm({ ...bulkAssignForm, remarks: e.target.value })}
+                    placeholder="Reason for bulk assignment"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
+                  />
+                </div>
+              </div>
+            </LoanDetailDialogBody>
+            <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 rounded-b-xl">
+              <button
+                type="button"
+                disabled={bulkAssignSaving}
+                onClick={() => {
+                  setShowBulkAssignModal(false);
+                  setBulkAssignTarget(null);
+                }}
+                className="px-4 py-2 text-xs font-semibold rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkAssignSaving}
+                onClick={handleSaveBulkAssign}
+                className="px-4 py-2 text-xs font-semibold rounded-md bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50"
+              >
+                {bulkAssignSaving ? 'Assigning…' : 'Assign Status'}
+              </button>
+            </div>
+          </>
+        )}
       </LoanDetailDialog>
       <PayRegisterSyncProgressOverlay
         visible={

@@ -461,6 +461,54 @@ exports.updatePayRegister = async (req, res) => {
 // @desc    Update single daily record
 // @route   PUT /api/pay-register/:employeeId/:month/daily/:date
 // @access  Private (exclude employee)
+async function finalizePayRegisterAfterDailyEdit(payRegister, employeeId, year, monthNum, startDate, endDate, user) {
+  // Recalculate totals so any day/half edited from absent to OD is included in totalPresentDays; WO/HOL from roster
+  const preservedElUsedInPayrollDaily = payRegister.totals?.elUsedInPayroll;
+  payRegister.totals = calculateTotals(payRegister.dailyRecords, payRegister.contributingDates);
+  if (preservedElUsedInPayrollDaily !== undefined && preservedElUsedInPayrollDaily !== null) {
+    payRegister.totals.elUsedInPayroll = Math.max(0, Number(preservedElUsedInPayrollDaily) || 0);
+  }
+  payRegister.recalculateTotals();
+  await ensureTotalsRespectRoster(payRegister.totals, payRegister.emp_no, startDate, endDate);
+  if (!payRegister.startDate || !payRegister.endDate) {
+    payRegister.startDate = startDate;
+    payRegister.endDate = endDate;
+  }
+
+  // Single-shift: Present Days + Payable Shifts must match monthly summary (present + partial − overlap), not only a grid sum.
+  if (!payRegister.summaryLocked) {
+    const summary = await getSummaryData(employeeId, payRegister.emp_no, year, monthNum);
+    if (summary) {
+      const didMerge = await mergeSingleShiftPresentPayableFromSummaryIfApplicable(payRegister.totals, summary);
+      if (didMerge) {
+        applyContributingDatesFromMonthlySummary(payRegister, summary);
+      } else {
+        applyContributingDatesFromDailyGrid(payRegister);
+      }
+    } else {
+      applyContributingDatesFromDailyGrid(payRegister);
+    }
+  } else {
+    applyContributingDatesFromDailyGrid(payRegister);
+  }
+  payRegister.totals.leaveTypeBreakdown = computeLeaveTypeBreakdownFromDailyRecords(
+    payRegister.dailyRecords,
+    payRegister.contributingDates
+  );
+  payRegister.markModified('totals');
+  applySummaryLockFromEdit(payRegister, user);
+
+  await recalculatePayRegisterAttendanceDeduction(payRegister);
+  await payRegister.save();
+
+  await payRegister.populate([
+    { path: 'employeeId', select: 'employee_name emp_no department_id designation_id' },
+    { path: 'dailyRecords.shiftId', select: 'name payableShifts' },
+    { path: 'lastEditedBy', select: 'name email role' },
+    { path: 'summaryLockedBy', select: 'name email role' },
+  ]);
+}
+
 exports.updateDailyRecord = async (req, res) => {
   try {
     const { employeeId, month, date } = req.params;
@@ -497,52 +545,7 @@ exports.updateDailyRecord = async (req, res) => {
 
     // Update daily record
     await updateDailyRecord(payRegister, date, updateData, req.user);
-
-    // Recalculate totals so any day/half edited from absent to OD is included in totalPresentDays; WO/HOL from roster
-    const preservedElUsedInPayrollDaily = payRegister.totals?.elUsedInPayroll;
-    payRegister.totals = calculateTotals(payRegister.dailyRecords, payRegister.contributingDates);
-    if (preservedElUsedInPayrollDaily !== undefined && preservedElUsedInPayrollDaily !== null) {
-      payRegister.totals.elUsedInPayroll = Math.max(0, Number(preservedElUsedInPayrollDaily) || 0);
-    }
-    payRegister.recalculateTotals();
-    await ensureTotalsRespectRoster(payRegister.totals, payRegister.emp_no, startDate, endDate);
-    if (!payRegister.startDate || !payRegister.endDate) {
-      payRegister.startDate = startDate;
-      payRegister.endDate = endDate;
-    }
-
-    // Single-shift: Present Days + Payable Shifts must match monthly summary (present + partial − overlap), not only a grid sum.
-    if (!payRegister.summaryLocked) {
-      const summary = await getSummaryData(employeeId, payRegister.emp_no, year, monthNum);
-      if (summary) {
-        const didMerge = await mergeSingleShiftPresentPayableFromSummaryIfApplicable(payRegister.totals, summary);
-        if (didMerge) {
-          applyContributingDatesFromMonthlySummary(payRegister, summary);
-        } else {
-          applyContributingDatesFromDailyGrid(payRegister);
-        }
-      } else {
-        applyContributingDatesFromDailyGrid(payRegister);
-      }
-    } else {
-      applyContributingDatesFromDailyGrid(payRegister);
-    }
-    payRegister.totals.leaveTypeBreakdown = computeLeaveTypeBreakdownFromDailyRecords(
-      payRegister.dailyRecords,
-      payRegister.contributingDates
-    );
-    payRegister.markModified('totals');
-    applySummaryLockFromEdit(payRegister, req.user);
-
-    await recalculatePayRegisterAttendanceDeduction(payRegister);
-    await payRegister.save();
-
-    await payRegister.populate([
-      { path: 'employeeId', select: 'employee_name emp_no department_id designation_id' },
-      { path: 'dailyRecords.shiftId', select: 'name payableShifts' },
-      { path: 'lastEditedBy', select: 'name email role' },
-      { path: 'summaryLockedBy', select: 'name email role' },
-    ]);
+    await finalizePayRegisterAfterDailyEdit(payRegister, employeeId, year, monthNum, startDate, endDate, req.user);
 
     res.status(200).json({
       success: true,
@@ -553,6 +556,114 @@ exports.updateDailyRecord = async (req, res) => {
     res.status(500).json({
       success: false,
       error: error.message || 'Failed to update daily record',
+    });
+  }
+};
+
+// @desc    Bulk assign status across a date range for an individual employee
+// @route   PUT /api/pay-register/:employeeId/:month/daily-range
+// @access  Private
+exports.bulkAssignDailyRecords = async (req, res) => {
+  try {
+    const { employeeId, month } = req.params;
+    if (!(await ensureEmployeeInScope(req, res, employeeId))) return;
+    await assertEmployeeMonthEditable(employeeId, month, employeeId);
+
+    if (!/^\d{4}-\d{2}$/.test(month)) {
+      return res.status(400).json({ success: false, error: 'Month must be in YYYY-MM format' });
+    }
+
+    const { fromDate, toDate, status, leaveType, leaveNature, shiftId, shiftName, remarks } = req.body || {};
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(toDate || ''))) {
+      return res.status(400).json({ success: false, error: 'fromDate and toDate must be in YYYY-MM-DD format' });
+    }
+    if (fromDate > toDate) {
+      return res.status(400).json({ success: false, error: 'fromDate cannot be after toDate' });
+    }
+
+    const allowedStatuses = ['present', 'absent', 'leave', 'od', 'holiday', 'week_off'];
+    if (!allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, error: `Invalid status: ${status}` });
+    }
+
+    const [year, monthNum] = month.split('-').map(Number);
+    const { startDate, endDate } = await getPayrollDateRange(year, monthNum);
+    if (fromDate < startDate || toDate > endDate) {
+      return res.status(400).json({
+        success: false,
+        error: `Date range must be within the payroll cycle (${startDate} to ${endDate})`,
+      });
+    }
+
+    const [payRegister, employeeDoc] = await Promise.all([
+      PayRegisterSummary.findOne({ employeeId, month }),
+      Employee.findById(employeeId).select('doj leftDate').lean(),
+    ]);
+    if (!payRegister) {
+      return res.status(404).json({ success: false, error: 'Pay register not found. Please sync first.' });
+    }
+
+    const { dojStr, leftDateStr } = getEmploymentBoundaryDateStrs(employeeDoc);
+    const targetDates = [];
+    let cursor = dayjs(fromDate);
+    const last = dayjs(toDate);
+    while (cursor.isBefore(last) || cursor.isSame(last, 'day')) {
+      const dStr = cursor.format('YYYY-MM-DD');
+      if (isDateWithinEmploymentBounds(dStr, dojStr, leftDateStr)) {
+        targetDates.push(dStr);
+      }
+      cursor = cursor.add(1, 'day');
+    }
+
+    if (targetDates.length === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No dates in the selected range fall within the employee joining/leaving dates',
+      });
+    }
+
+    const isLeave = status === 'leave';
+    const isOD = status === 'od';
+    const resolvedShiftId = (status === 'present' || isOD) && shiftId ? shiftId : null;
+    const resolvedShiftName = (status === 'present' || isOD) && shiftName ? shiftName : null;
+    const halfPayload = {
+      status,
+      leaveType: isLeave ? (leaveType || null) : null,
+      leaveNature: isLeave ? (leaveNature || null) : null,
+      isOD,
+      otHours: 0,
+      shiftId: resolvedShiftId,
+      remarks: remarks || null,
+    };
+    const updateData = {
+      status,
+      isSplit: false,
+      firstHalf: { ...halfPayload },
+      secondHalf: { ...halfPayload },
+      leaveType: isLeave ? (leaveType || null) : null,
+      leaveNature: isLeave ? (leaveNature || null) : null,
+      isOD,
+      shiftId: resolvedShiftId,
+      shiftName: resolvedShiftName,
+      remarks: remarks || null,
+    };
+
+    for (const dStr of targetDates) {
+      await updateDailyRecord(payRegister, dStr, updateData, req.user);
+    }
+
+    await finalizePayRegisterAfterDailyEdit(payRegister, employeeId, year, monthNum, startDate, endDate, req.user);
+
+    res.status(200).json({
+      success: true,
+      data: payRegister,
+      updatedDates: targetDates,
+    });
+  } catch (error) {
+    console.error('Error bulk assigning daily records:', error);
+    res.status(500).json({
+      success: false,
+      error: error.message || 'Failed to bulk assign daily records',
     });
   }
 };
