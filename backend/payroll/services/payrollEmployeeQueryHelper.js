@@ -56,8 +56,8 @@ function buildPayrollBulkEmployeeQuery(scopeFilter, divisionId, departmentId, ra
     $or: [
       // Active (or legacy null is_active): still employed through the period
       { is_active: { $ne: false }, leftDate: null },
-      // Active with a future exit: still employed for this entire pay period (left after period end)
-      { is_active: { $ne: false }, leftDate: { $gt: rangeEnd } },
+      // Left after period end: still employed for this entire pay period even if already deactivated
+      { leftDate: { $gt: rangeEnd } },
       // Left during this pay period (leftDate within cycle start–end)
       { leftDate: { $gte: rangeStart, $lte: rangeEnd } },
     ],
@@ -156,7 +156,7 @@ function getRegularPayrollEmployeeQuery(opts = {}) {
     const end = new Date(endStr + 'T23:59:59.999Z');
     query.$or = [
       { is_active: { $ne: false }, leftDate: null },
-      { is_active: { $ne: false }, leftDate: { $gt: end } },
+      { leftDate: { $gt: end } },
       { leftDate: { $gte: start, $lte: end } },
     ];
   } else {
