@@ -21,6 +21,32 @@ const { getWorkedHalfFromLegacyPenalties } = require('../utils/attendanceHalfPre
 /** Shift-level present when effective hours reach this fraction of expected shift duration */
 const SHIFT_PRESENT_THRESHOLD = 0.75;
 
+const PRESENCE_THRESHOLDS_CACHE_TTL_MS = 15000;
+let presenceThresholdsCache = { value: null, expiresAt: 0 };
+
+function invalidatePresenceThresholdsCache() {
+  presenceThresholdsCache = { value: null, expiresAt: 0 };
+}
+
+async function getEffectivePresenceThresholds(override = null) {
+  const AttendanceSettings = require('../model/AttendanceSettings');
+  if (override && typeof override === 'object') {
+    return AttendanceSettings.getPresenceThresholds({ presenceThresholds: override });
+  }
+  const now = Date.now();
+  if (presenceThresholdsCache.value && now < presenceThresholdsCache.expiresAt) {
+    return presenceThresholdsCache.value;
+  }
+  try {
+    const doc = await AttendanceSettings.findOne().select('presenceThresholds').lean();
+    const resolved = AttendanceSettings.getPresenceThresholds(doc);
+    presenceThresholdsCache = { value: resolved, expiresAt: now + PRESENCE_THRESHOLDS_CACHE_TTL_MS };
+    return resolved;
+  } catch {
+    return { enabled: false, presentMinPercentage: 90, halfDayMinPercentage: 50 };
+  }
+}
+
 function timeToMinutes(timeStr) {
   if (!timeStr || typeof timeStr !== 'string') return null;
   const [h, m] = timeStr.split(':').map(Number);
@@ -111,9 +137,17 @@ function resolveShiftMinDurationHours(shiftDoc) {
 /**
  * @returns {boolean} true when shift-level present threshold is met
  */
-function meetsShiftLevelPresent(statusDurationHours, expectedHours, shiftMinDurationHours = null) {
+function meetsShiftLevelPresent(
+  statusDurationHours,
+  expectedHours,
+  shiftMinDurationHours = null,
+  customPresentFraction = null
+) {
   const duration = Number(statusDurationHours) || 0;
   const expected = Number(expectedHours) || 8;
+  if (customPresentFraction != null && Number.isFinite(Number(customPresentFraction))) {
+    return duration >= expected * Number(customPresentFraction);
+  }
   if (duration >= expected * SHIFT_PRESENT_THRESHOLD) return true;
   if (shiftMinDurationHours != null && shiftMinDurationHours > 0 && duration >= shiftMinDurationHours) {
     return true;
@@ -300,6 +334,7 @@ async function resolveShiftPresence({
   employeeGender = null,
   employeeGroupId = null,
   applyEdgePermissions = true,
+  presenceThresholds = null,
 }) {
   if (!pShift?.inTime || !pShift?.outTime) {
     return pShift;
@@ -325,10 +360,13 @@ async function resolveShiftPresence({
   pShift.expectedHours = expectedHours;
 
   const hasHalves = shiftHasHalfSegments(effectiveShiftDoc);
+  const pt = await getEffectivePresenceThresholds(presenceThresholds);
+  const customPresentFraction = pt.enabled ? pt.presentMinPercentage / 100 : null;
+  const customHalfDayFraction = pt.enabled ? pt.halfDayMinPercentage / 100 : null;
 
   // Step 1 — shift-level (punch + OD, no edge permission yet)
   let statusDuration = computeStatusDurationHours(pShift, date);
-  if (meetsShiftLevelPresent(statusDuration, expectedHours, shiftMinDuration)) {
+  if (meetsShiftLevelPresent(statusDuration, expectedHours, shiftMinDuration, customPresentFraction)) {
     if (hasHalves) {
       return applyShiftLevelPresent(pShift, effectiveShiftDoc, date, inTime, outTime, graceOpts, basePayable, 'shift_level');
     }
@@ -345,7 +383,7 @@ async function resolveShiftPresence({
       globalGrace: graceOpts.globalLateInGrace ?? graceOpts.globalEarlyOutGrace ?? 0,
     });
     statusDuration = computeStatusDurationHours(pShift, date);
-    if (meetsShiftLevelPresent(statusDuration, expectedHours, shiftMinDuration)) {
+    if (meetsShiftLevelPresent(statusDuration, expectedHours, shiftMinDuration, customPresentFraction)) {
       if (hasHalves) {
         return applyShiftLevelPresent(
           pShift,
@@ -362,18 +400,23 @@ async function resolveShiftPresence({
     }
   }
 
-  // Step 3 — half-segment break-aware fallback
-  if (hasHalves && effectiveShiftDoc) {
+  // Step 3 — half-segment break-aware fallback (legacy mode only; custom percentage mode uses halfDayMinPercentage)
+  if (!pt.enabled && hasHalves && effectiveShiftDoc) {
     const segmentResult = getShiftSegmentAssignment(effectiveShiftDoc, date, inTime, outTime, graceOpts);
     return applySegmentFallbackStatus(pShift, segmentResult, basePayable, graceOpts);
   }
 
-  // No half segments on shift master — half-day by late-in/early-out (then punch-gap), IN-thumb last
+  // Half-day check: custom percentage when enabled, else legacy 40% / HALF_DAY_MIN_HOURS
   const PARTIAL_IN_OUT_HALF_DAY_HOURS_RATIO_MIN = 0.4;
   const graceVal = pShift.gracePeriod ?? effectiveShiftDoc?.gracePeriod ?? graceOpts?.globalLateInGrace ?? 15;
   const HALF_DAY_MIN_HOURS = Math.max(3.0, (240 - graceVal) / 60); // 3.75 hours (3h 45m) with 15-minute grace
-  const halfDayThresholdHours = Math.min(HALF_DAY_MIN_HOURS, expectedHours * PARTIAL_IN_OUT_HALF_DAY_HOURS_RATIO_MIN);
-  if (statusDuration >= halfDayThresholdHours || statusDuration >= HALF_DAY_MIN_HOURS - 1e-6) {
+  const halfDayThresholdHours = pt.enabled
+    ? expectedHours * customHalfDayFraction
+    : Math.min(HALF_DAY_MIN_HOURS, expectedHours * PARTIAL_IN_OUT_HALF_DAY_HOURS_RATIO_MIN);
+  const meetsHalfDay = pt.enabled
+    ? statusDuration >= halfDayThresholdHours
+    : (statusDuration >= halfDayThresholdHours || statusDuration >= HALF_DAY_MIN_HOURS - 1e-6);
+  if (meetsHalfDay) {
     const startStr = pShift.shiftStartTime || effectiveShiftDoc?.startTime || '09:00';
     const endStr = pShift.shiftEndTime || effectiveShiftDoc?.endTime || '18:00';
     // Prefer late-in vs early-out (and punch-gap vs shift bounds when tied) over IN-vs-midpoint.
@@ -487,4 +530,6 @@ module.exports = {
   resolveShiftPresence,
   syncBothHalvesIfShiftLevelPresent,
   loadEffectiveShiftDoc,
+  invalidatePresenceThresholdsCache,
+  getEffectivePresenceThresholds,
 };

@@ -290,11 +290,19 @@ function calculateTotals(dailyRecords, contributingDates) {
       (record.firstHalf?.status === 'blank' && record.secondHalf?.status === 'blank');
     if (isBlankDay) continue;
 
+    // Determine if actually split by checking if halves have different statuses
+    // Don't rely on isSplit flag as it might be incorrect
+    const firstHalfStatus = record.firstHalf?.status;
+    const secondHalfStatus = record.secondHalf?.status;
+    // Consider split if: both halves exist and have different statuses, OR if record.isSplit is explicitly true
+    const isActuallySplit = (firstHalfStatus && secondHalfStatus && firstHalfStatus !== secondHalfStatus) ||
+      (record.isSplit === true && firstHalfStatus && secondHalfStatus);
+
     // Track Holidays and Weekly Offs (can be fractional if split)
     const isHoliday = record.status === 'holiday' || record.firstHalf?.status === 'holiday' || record.secondHalf?.status === 'holiday';
     const isWeekOff = record.status === 'week_off' || record.firstHalf?.status === 'week_off' || record.secondHalf?.status === 'week_off';
 
-    if (record.isSplit) {
+    if (isActuallySplit) {
       if (record.firstHalf?.status === 'holiday') totals.totalHolidays += 0.5;
       if (record.firstHalf?.status === 'week_off') totals.totalWeeklyOffs += 0.5;
       if (record.secondHalf?.status === 'holiday') totals.totalHolidays += 0.5;
@@ -304,19 +312,16 @@ function calculateTotals(dailyRecords, contributingDates) {
       if (record.status === 'week_off') totals.totalWeeklyOffs += 1;
     }
 
-    if (isHoliday || isWeekOff) {
-      // Still count OT hours for holidays/week_off if any
-      totals.totalOTHours += record.otHours || 0;
-      continue; // Skip counting this record in attendance categories
-    }
+    const bothHalvesNonWorking =
+      !isActuallySplit ||
+      (['holiday', 'week_off'].includes(firstHalfStatus) &&
+        ['holiday', 'week_off'].includes(secondHalfStatus));
 
-    // Determine if actually split by checking if halves have different statuses
-    // Don't rely on isSplit flag as it might be incorrect
-    const firstHalfStatus = record.firstHalf?.status;
-    const secondHalfStatus = record.secondHalf?.status;
-    // Consider split if: both halves exist and have different statuses, OR if record.isSplit is explicitly true
-    const isActuallySplit = (firstHalfStatus && secondHalfStatus && firstHalfStatus !== secondHalfStatus) ||
-      (record.isSplit === true && firstHalfStatus && secondHalfStatus);
+    if ((isHoliday || isWeekOff) && bothHalvesNonWorking) {
+      // Still count OT hours for full-day holidays/week_off if any
+      totals.totalOTHours += record.otHours || 0;
+      continue; // Skip counting full-day holiday/week_off in attendance categories
+    }
 
     // If record is actually split, count halves separately
     if (isActuallySplit) {
@@ -387,22 +392,24 @@ function calculateTotals(dailyRecords, contributingDates) {
     // Add OT hours (total for the day)
     totals.totalOTHours += record.otHours || 0;
 
-    // Add Lates and Early Outs (only if NOT absent/leave/holiday/week_off)
+    // Add Lates and Early Outs (only if NOT holiday/week_off)
     // A late/early out only makes sense if there's some actual presence
     const isPresentOrPartial = record.status === 'present' || record.status === 'partial' || record.status === 'od' ||
       record.firstHalf?.status === 'present' || record.secondHalf?.status === 'present' ||
       record.firstHalf?.status === 'od' || record.secondHalf?.status === 'od';
 
-    if (record.isLate && isPresentOrPartial) {
-      totals.lateCount++;
-      if (typeof record.lateInMinutes === 'number') {
-        totals.totalLateInMinutes += record.lateInMinutes;
+    if (!isHoliday && !isWeekOff) {
+      if (record.isLate && isPresentOrPartial) {
+        totals.lateCount++;
+        if (typeof record.lateInMinutes === 'number') {
+          totals.totalLateInMinutes += record.lateInMinutes;
+        }
       }
-    }
-    if (record.isEarlyOut && isEarlyOutCountableSecondHalf(record)) {
-      totals.earlyOutCount++;
-      if (typeof record.earlyOutMinutes === 'number') {
-        totals.totalEarlyOutMinutes += record.earlyOutMinutes;
+      if (record.isEarlyOut && isEarlyOutCountableSecondHalf(record)) {
+        totals.earlyOutCount++;
+        if (typeof record.earlyOutMinutes === 'number') {
+          totals.totalEarlyOutMinutes += record.earlyOutMinutes;
+        }
       }
     }
   }

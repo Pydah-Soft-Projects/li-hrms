@@ -6,6 +6,7 @@
 const AttendanceSettings = require('../model/AttendanceSettings');
 const { normalizeCompleteSummaryColumns } = require('../constants/completeSummaryColumns');
 const { recordSettingAudit } = require('../../settings/services/settingsAuditService');
+const { invalidatePresenceThresholdsCache } = require('../services/shiftPresenceResolutionService');
 
 /**
  * @desc    Get attendance settings
@@ -65,6 +66,7 @@ exports.updateSettings = async (req, res) => {
       dataSource,
       previousDayLinking,
       processingMode,
+      presenceThresholds,
       featureFlags,
       completeSummaryColumns: bodyCompleteSummaryColumns,
     } = req.body;
@@ -112,6 +114,41 @@ exports.updateSettings = async (req, res) => {
       }
     }
 
+    if (presenceThresholds && typeof presenceThresholds === 'object') {
+      if (!settings.presenceThresholds) settings.presenceThresholds = {};
+      if (presenceThresholds.enabled !== undefined) {
+        settings.presenceThresholds.enabled = Boolean(presenceThresholds.enabled);
+      }
+      if (presenceThresholds.presentMinPercentage !== undefined) {
+        const pVal = Number(presenceThresholds.presentMinPercentage);
+        if (!Number.isFinite(pVal) || pVal < 1 || pVal > 100) {
+          return res.status(400).json({
+            success: false,
+            message: 'Present minimum percentage must be between 1 and 100',
+          });
+        }
+        settings.presenceThresholds.presentMinPercentage = pVal;
+      }
+      if (presenceThresholds.halfDayMinPercentage !== undefined) {
+        const hVal = Number(presenceThresholds.halfDayMinPercentage);
+        if (!Number.isFinite(hVal) || hVal < 1 || hVal > 99) {
+          return res.status(400).json({
+            success: false,
+            message: 'Half-day minimum percentage must be between 1 and 99',
+          });
+        }
+        settings.presenceThresholds.halfDayMinPercentage = hVal;
+      }
+      const effectivePresent = Number(settings.presenceThresholds.presentMinPercentage ?? 90);
+      const effectiveHalf = Number(settings.presenceThresholds.halfDayMinPercentage ?? 50);
+      if (effectiveHalf >= effectivePresent) {
+        return res.status(400).json({
+          success: false,
+          message: 'Half-day minimum percentage must be less than Present minimum percentage',
+        });
+      }
+    }
+
     if (featureFlags) {
       if (featureFlags.allowInTimeEditing !== undefined) {
         if (!settings.featureFlags) settings.featureFlags = {};
@@ -151,6 +188,7 @@ exports.updateSettings = async (req, res) => {
     }
 
     await settings.save();
+    invalidatePresenceThresholdsCache();
 
     await recordSettingAudit({
       settingKey: 'attendance_settings',

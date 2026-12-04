@@ -133,7 +133,11 @@ function rebuildContributingDatesFromDailyRecords(dailyRecords) {
     if (woVal > 0) oncePerDate('weeklyOffs', date, woVal, 'WO');
     if (holVal > 0) oncePerDate('holidays', date, holVal, 'HOL');
 
-    if (isHoliday || isWeekOff) {
+    const bothHalvesNonWorking =
+      !split ||
+      (['holiday', 'week_off'].includes(h1) && ['holiday', 'week_off'].includes(h2));
+
+    if ((isHoliday || isWeekOff) && bothHalvesNonWorking) {
       const ot = Number(record.otHours) || 0;
       if (ot > 0) oncePerDate('otHours', date, ot, 'OT');
       continue;
@@ -236,15 +240,17 @@ function rebuildContributingDatesFromDailyRecords(dailyRecords) {
     const ot = Number(record.otHours) || 0;
     if (ot > 0) oncePerDate('otHours', date, ot, 'OT');
 
-    const lateOk = record.isLate && isPresentOrPartialForLate(record);
-    const earlyOk = record.isEarlyOut && isEarlyOutCountableSecondHalf(record);
-    if (lateOk || earlyOk) {
-      let v = 0;
-      if (lateOk) v++;
-      if (earlyOk) v++;
-      const label = v === 2 ? 'L+E' : lateOk ? 'Late' : 'Early';
-      oncePerDate('lateIn', date, v, label);
-      oncePerDate('earlyOut', date, v, label);
+    if (!isHoliday && !isWeekOff) {
+      const lateOk = record.isLate && isPresentOrPartialForLate(record);
+      const earlyOk = record.isEarlyOut && isEarlyOutCountableSecondHalf(record);
+      if (lateOk || earlyOk) {
+        let v = 0;
+        if (lateOk) v++;
+        if (earlyOk) v++;
+        const label = v === 2 ? 'L+E' : lateOk ? 'Late' : 'Early';
+        oncePerDate('lateIn', date, v, label);
+        oncePerDate('earlyOut', date, v, label);
+      }
     }
   }
 

@@ -67,6 +67,26 @@ const attendanceSettingsSchema = new mongoose.Schema(
       },
     },
 
+    // Custom Shift Presence & Half-Day Thresholds (opt-in; when disabled, legacy 75% / 40% / segment logic applies)
+    presenceThresholds: {
+      enabled: {
+        type: Boolean,
+        default: false,
+      },
+      presentMinPercentage: {
+        type: Number,
+        default: 90,
+        min: 1,
+        max: 100,
+      },
+      halfDayMinPercentage: {
+        type: Number,
+        default: 50,
+        min: 1,
+        max: 99,
+      },
+    },
+
     // Feature flags: control visibility/enabling of editing and upload on attendance pages
     featureFlags: {
       allowInTimeEditing: { type: Boolean, default: true },
@@ -120,6 +140,24 @@ attendanceSettingsSchema.statics.getProcessingMode = function(doc) {
     maxShiftsPerDay: pm.maxShiftsPerDay ?? 3,
     rosterStrictWhenPresent: pm.rosterStrictWhenPresent !== false,
     postShiftOutMarginHours: pm.postShiftOutMarginHours ?? 4,
+  };
+};
+
+// Returns presenceThresholds with defaults applied (disabled by default for backwards compatibility)
+attendanceSettingsSchema.statics.getPresenceThresholds = function(doc) {
+  const pt = doc?.presenceThresholds || {};
+  const presentRaw = Number(pt.presentMinPercentage);
+  const halfRaw = Number(pt.halfDayMinPercentage);
+  const presentMinPercentage =
+    Number.isFinite(presentRaw) && presentRaw >= 1 && presentRaw <= 100 ? presentRaw : 90;
+  const halfDayMinPercentage =
+    Number.isFinite(halfRaw) && halfRaw >= 1 && halfRaw < presentMinPercentage
+      ? halfRaw
+      : Math.min(50, presentMinPercentage - 1);
+  return {
+    enabled: pt.enabled === true,
+    presentMinPercentage,
+    halfDayMinPercentage,
   };
 };
 

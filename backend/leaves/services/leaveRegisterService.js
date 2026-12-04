@@ -1746,12 +1746,20 @@ class LeaveRegisterService {
                         ? (Number(sub.approvedElCapDays) || 0) + (Number(sub.lockedElAppDays) || 0)
                         : 0;
 
+                const ledgerCclUsed = round2(Number(cclL.used) || 0);
+                const cclUsedDisplay = resolveRegisterUsedDisplay(
+                    ledgerCclUsed,
+                    m.audit?.cclUsed,
+                    periodEndedForRegister
+                );
+                const unledgeredCclUsed = Math.max(0, round2(cclUsedDisplay - ledgerCclUsed));
+
                 const xferOutComputed = leaveRegisterYearService.computeRegisterMonthPoolTransferOutDisplay(
                     {
                         payPeriodEnd: m.payPeriodEnd,
                         scheduled: m.scheduled,
                         usedCl: Number(clL.usedThisMonth) || 0,
-                        usedCcl: Number(cclL.used) || 0,
+                        usedCcl: cclUsedDisplay,
                         usedEl: Number(elL.usedThisMonth) || 0,
                         lockedCl: clLockedDisplay,
                         lockedCcl: cclLockedDisplay ?? 0,
@@ -1800,9 +1808,16 @@ class LeaveRegisterService {
                     cclBalance: (() => {
                         const yc = m.yearSlotLastClosingCcl;
                         const led = m.ledger?.compensatoryOff?.balance;
-                        if (yc != null && Number.isFinite(Number(yc))) return Number(yc);
-                        if (led != null && Number.isFinite(Number(led))) return Number(led);
-                        return null;
+                        const rawBal =
+                            yc != null && Number.isFinite(Number(yc))
+                                ? Number(yc)
+                                : led != null && Number.isFinite(Number(led))
+                                  ? Number(led)
+                                  : null;
+                        if (rawBal == null) return null;
+                        return unledgeredCclUsed > 0
+                            ? Math.max(0, round2(rawBal - unledgeredCclUsed))
+                            : rawBal;
                     })(),
                     transactionCount: m.transactionCount,
                     monthlyApplyLimit: applyLimit,
@@ -1842,7 +1857,7 @@ class LeaveRegisterService {
                     },
                     ccl: {
                         credited: Math.max(0, Number(cclL.earned) || 0),
-                        used: round2(Number(cclL.used) || 0),
+                        used: cclUsedDisplay,
                         locked: cclLockedDisplay,
                         transferIn: cclTransferIn,
                         transferOut: xferOut.ccl,

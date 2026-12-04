@@ -90,6 +90,13 @@ const AttendanceSettings = () => {
         try {
             setSaving(true);
             const pm = attendanceSettings.processingMode || PROCESSING_MODE_DEFAULTS;
+    const pt = attendanceSettings.presenceThresholds || {
+        enabled: false,
+        presentMinPercentage: 90,
+        halfDayMinPercentage: 50,
+    };
+    const setPresenceThresholds = (updates: Partial<typeof pt>) =>
+        setAttendanceSettings({ ...attendanceSettings, presenceThresholds: { ...pt, ...updates } });
             const processingMode = { ...pm };
             if (processingMode.mode === 'multi_shift') {
                 processingMode.strictCheckInOutOnly = true;
@@ -106,9 +113,19 @@ const AttendanceSettings = () => {
             if (processingMode.mode !== 'single_shift') {
                 featureFlags.partialDaysContributeToPayableShifts = false;
             }
+            const ptSave = attendanceSettings.presenceThresholds || {
+                enabled: false,
+                presentMinPercentage: 90,
+                halfDayMinPercentage: 50,
+            };
             const payload = {
                 ...attendanceSettings,
                 processingMode,
+                presenceThresholds: {
+                    enabled: ptSave.enabled === true,
+                    presentMinPercentage: Number(ptSave.presentMinPercentage) || 90,
+                    halfDayMinPercentage: Number(ptSave.halfDayMinPercentage) || 50,
+                },
                 featureFlags,
                 completeSummaryColumns: normalizeCompleteSummaryColumns(attendanceSettings.completeSummaryColumns),
             };
@@ -151,6 +168,13 @@ const AttendanceSettings = () => {
     const inputStyle = settingsInputStyle();
 
     const pm = attendanceSettings.processingMode || PROCESSING_MODE_DEFAULTS;
+    const pt = attendanceSettings.presenceThresholds || {
+        enabled: false,
+        presentMinPercentage: 90,
+        halfDayMinPercentage: 50,
+    };
+    const setPresenceThresholds = (updates: Partial<typeof pt>) =>
+        setAttendanceSettings({ ...attendanceSettings, presenceThresholds: { ...pt, ...updates } });
     const setProcessingMode = (updates: Partial<typeof pm>) =>
         setAttendanceSettings({ ...attendanceSettings, processingMode: { ...pm, ...updates } });
 
@@ -445,6 +469,74 @@ const AttendanceSettings = () => {
                             >
                                 Enable all totals
                             </button>
+                        </div>
+                    </SettingsSectionCard>
+
+                    <SettingsSectionCard
+                        title="Shift Presence Thresholds"
+                        description={
+                            pt.enabled
+                                ? `Custom (${pt.presentMinPercentage ?? 90}% Present / ${pt.halfDayMinPercentage ?? 50}% Half Day)`
+                                : 'Default (75% Present / Legacy Half Day)'
+                        }
+                    >
+                        <div className="space-y-6">
+                            <SettingsToggleRow
+                                id="custom-presence-thresholds-enabled"
+                                label="Enable Custom Presence Percentage Thresholds"
+                                description="When disabled, the system uses default rules (75% Present and legacy Half-Day / segment rules). Enable to enforce custom % thresholds."
+                                checked={!!pt.enabled}
+                                onChange={(next) => setPresenceThresholds({ enabled: next })}
+                            />
+
+                            {pt.enabled && (
+                                <div className="space-y-4 border-t pt-6" style={settingsLedgerBorder}>
+                                    <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                                                Present Minimum (%)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={100}
+                                                value={pt.presentMinPercentage ?? 90}
+                                                onChange={(e) =>
+                                                    setPresenceThresholds({
+                                                        presentMinPercentage: Number(e.target.value),
+                                                    })
+                                                }
+                                                className={inputCls}
+                                                style={inputStyle}
+                                            />
+                                            <p className={settingsFieldHelpClass}>
+                                                Worked hours ≥ {pt.presentMinPercentage ?? 90}% of shift → Present (1.0).
+                                            </p>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold text-stone-700 dark:text-stone-300">
+                                                Half-Day Minimum (%)
+                                            </label>
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={99}
+                                                value={pt.halfDayMinPercentage ?? 50}
+                                                onChange={(e) =>
+                                                    setPresenceThresholds({
+                                                        halfDayMinPercentage: Number(e.target.value),
+                                                    })
+                                                }
+                                                className={inputCls}
+                                                style={inputStyle}
+                                            />
+                                            <p className={settingsFieldHelpClass}>
+                                                {pt.halfDayMinPercentage ?? 50}% to &lt; {pt.presentMinPercentage ?? 90}% → Half Day (0.5). Below {pt.halfDayMinPercentage ?? 50}% → Absent.
+                                            </p>
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </SettingsSectionCard>
 
