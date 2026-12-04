@@ -602,6 +602,7 @@ export function PayRegisterContent({
     leaveNature: string;
     shiftId: string;
     remarks: string;
+    skipWeekOffs: boolean;
   }>({
     fromDate: '',
     toDate: '',
@@ -610,6 +611,7 @@ export function PayRegisterContent({
     leaveNature: '',
     shiftId: '',
     remarks: '',
+    skipWeekOffs: true,
   });
   const [bulkAssignSaving, setBulkAssignSaving] = useState(false);
 
@@ -1372,6 +1374,7 @@ export function PayRegisterContent({
       leaveNature: '',
       shiftId: '',
       remarks: '',
+      skipWeekOffs: true,
     });
     setShowBulkAssignModal(true);
   };
@@ -1408,6 +1411,7 @@ export function PayRegisterContent({
           shiftId: (bulkAssignForm.status === 'present' || bulkAssignForm.status === 'od') && bulkAssignForm.shiftId ? bulkAssignForm.shiftId : null,
           shiftName: selectedShift?.name || null,
           remarks: bulkAssignForm.remarks.trim() || null,
+          skipWeekOffs: bulkAssignForm.skipWeekOffs,
         }
       );
       if (response.success) {
@@ -1415,11 +1419,16 @@ export function PayRegisterContent({
         setShowBulkAssignModal(false);
         setBulkAssignTarget(null);
         const updatedDates = (response as any).updatedDates;
+        const skippedWo = (response as any).skippedWeekOffDates;
         const count = Array.isArray(updatedDates) ? updatedDates.length : 0;
+        const skippedCount = Array.isArray(skippedWo) ? skippedWo.length : 0;
         Swal.fire({
           icon: 'success',
           title: 'Bulk Assigned',
-          text: `Updated ${count} day(s) for ${bulkAssignTarget.employeeName}`,
+          text:
+            skippedCount > 0
+              ? `Updated ${count} day(s) for ${bulkAssignTarget.employeeName} (${skippedCount} Week Off skipped)`
+              : `Updated ${count} day(s) for ${bulkAssignTarget.employeeName}`,
           timer: 2500,
           showConfirmButton: false,
           toast: true,
@@ -5352,6 +5361,18 @@ export function PayRegisterContent({
                     className="w-full px-3 py-2 text-sm border border-slate-300 dark:border-slate-600 rounded-md dark:bg-slate-700 dark:text-white"
                   />
                 </div>
+
+                <label className="flex items-center gap-2 cursor-pointer select-none pt-1">
+                  <input
+                    type="checkbox"
+                    checked={bulkAssignForm.skipWeekOffs}
+                    onChange={(e) => setBulkAssignForm({ ...bulkAssignForm, skipWeekOffs: e.target.checked })}
+                    className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                  />
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                    Skip existing Week Offs (WO)
+                  </span>
+                </label>
               </div>
             </LoanDetailDialogBody>
             <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/50 rounded-b-xl">

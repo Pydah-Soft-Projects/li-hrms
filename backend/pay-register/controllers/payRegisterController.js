@@ -573,7 +573,7 @@ exports.bulkAssignDailyRecords = async (req, res) => {
       return res.status(400).json({ success: false, error: 'Month must be in YYYY-MM format' });
     }
 
-    const { fromDate, toDate, status, leaveType, leaveNature, shiftId, shiftName, remarks } = req.body || {};
+    const { fromDate, toDate, status, leaveType, leaveNature, shiftId, shiftName, remarks, skipWeekOffs = true } = req.body || {};
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(fromDate || '')) || !/^\d{4}-\d{2}-\d{2}$/.test(String(toDate || ''))) {
       return res.status(400).json({ success: false, error: 'fromDate and toDate must be in YYYY-MM-DD format' });
     }
@@ -604,21 +604,44 @@ exports.bulkAssignDailyRecords = async (req, res) => {
     }
 
     const { dojStr, leftDateStr } = getEmploymentBoundaryDateStrs(employeeDoc);
+    const existingByDate = new Map((payRegister.dailyRecords || []).map((r) => [r.date, r]));
     const targetDates = [];
+    const skippedWeekOffDates = [];
+    let eligibleCount = 0;
     let cursor = dayjs(fromDate);
     const last = dayjs(toDate);
     while (cursor.isBefore(last) || cursor.isSame(last, 'day')) {
       const dStr = cursor.format('YYYY-MM-DD');
       if (isDateWithinEmploymentBounds(dStr, dojStr, leftDateStr)) {
-        targetDates.push(dStr);
+        eligibleCount += 1;
+        const existing = existingByDate.get(dStr);
+        const isExistingWeekOff = Boolean(
+          existing && (
+            existing.status === 'week_off' ||
+            existing.firstHalf?.status === 'week_off' ||
+            existing.secondHalf?.status === 'week_off'
+          )
+        );
+        if (skipWeekOffs && isExistingWeekOff) {
+          skippedWeekOffDates.push(dStr);
+        } else {
+          targetDates.push(dStr);
+        }
       }
       cursor = cursor.add(1, 'day');
+    }
+
+    if (eligibleCount === 0) {
+      return res.status(400).json({
+        success: false,
+        error: 'No dates in the selected range fall within the employee joining/leaving dates',
+      });
     }
 
     if (targetDates.length === 0) {
       return res.status(400).json({
         success: false,
-        error: 'No dates in the selected range fall within the employee joining/leaving dates',
+        error: 'All dates in the selected range are Week Offs (skipped)',
       });
     }
 
@@ -658,6 +681,7 @@ exports.bulkAssignDailyRecords = async (req, res) => {
       success: true,
       data: payRegister,
       updatedDates: targetDates,
+      skippedWeekOffDates,
     });
   } catch (error) {
     console.error('Error bulk assigning daily records:', error);

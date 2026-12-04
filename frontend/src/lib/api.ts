@@ -5904,6 +5904,7 @@ export const api = {
       shiftId?: string | null;
       shiftName?: string | null;
       remarks?: string | null;
+      skipWeekOffs?: boolean;
     }
   ) => {
     return apiRequest<any>(`/pay-register/${employeeId}/${month}/daily-range`, {
