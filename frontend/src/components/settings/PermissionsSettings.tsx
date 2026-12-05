@@ -591,6 +591,169 @@ const PermissionsSettings = () => {
                     </div>
 
                     <div className="mt-5">
+                        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <span className={`${settingsSectionTitleClass} pl-1`}>
+                                How Transport Late-In Is Evaluated (Examples)
+                            </span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                Example assumes Shift Grace = 10 mins, Bus Grace = 15 mins
+                            </span>
+                        </div>
+                        <div
+                            className="overflow-x-auto rounded-xl border bg-slate-50/60 dark:bg-slate-900/40"
+                            style={settingsLedgerBorder}
+                        >
+                            <table className="w-full min-w-[680px] text-left text-xs">
+                                <thead className="border-b bg-slate-100/80 text-[11px] font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300">
+                                    <tr>
+                                        <th className="px-3 py-2.5">Case</th>
+                                        <th className="px-3 py-2.5">Shift Time</th>
+                                        <th className="px-3 py-2.5">Bus Arrived (GPS)</th>
+                                        <th className="px-3 py-2.5">Employee Punched</th>
+                                        <th className="px-3 py-2.5">Final Status</th>
+                                        <th className="px-3 py-2.5">Reason</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-200/70 dark:divide-slate-800/70">
+                                    {[
+                                        {
+                                            caseName: 'No bus pass',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '—',
+                                            punchTime: '09:25 AM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Employee has no approved transport pass.',
+                                        },
+                                        {
+                                            caseName: 'Punched on time',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '09:20 AM',
+                                            punchTime: '09:05 AM',
+                                            late: false,
+                                            status: 'Not Late',
+                                            reason: 'Punched within shift time; no waiver needed.',
+                                        },
+                                        {
+                                            caseName: 'Bus late, within bus grace',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '09:20 AM',
+                                            punchTime: '09:30 AM',
+                                            late: false,
+                                            status: 'Not Late (Waived)',
+                                            reason: 'Punched within 15 mins of bus arrival (deadline 09:35 AM).',
+                                        },
+                                        {
+                                            caseName: 'Bus late, after bus grace',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '09:20 AM',
+                                            punchTime: '09:42 AM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Punched 7 mins after bus grace deadline (09:35 AM).',
+                                        },
+                                        {
+                                            caseName: 'Bus on time, punched late',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '08:45 AM',
+                                            punchTime: '09:20 AM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Bus arrived early (deadline 09:00 AM); punched 20 mins after deadline.',
+                                        },
+                                        {
+                                            caseName: 'Punched before bus arrived',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '09:20 AM',
+                                            punchTime: '09:15 AM',
+                                            late: false,
+                                            status: 'Not Late (Waived)',
+                                            reason: 'Checks punch <= bus + 15m (09:35 AM), even if before bus time.',
+                                        },
+                                        {
+                                            caseName: 'Bus GPS is 12:00 PM, punched morning',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '12:00 PM',
+                                            punchTime: '09:30 AM',
+                                            late: false,
+                                            status: 'Not Late (Waived)',
+                                            reason: 'Deadline becomes 12:15 PM, so 09:30 AM is <= 12:15 PM.',
+                                        },
+                                        {
+                                            caseName: 'Bus GPS is 12:00 PM, punched 12:10 PM',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '12:00 PM',
+                                            punchTime: '12:10 PM',
+                                            late: false,
+                                            status: 'Not Late (Waived)',
+                                            reason: 'Punched within 15 mins of 12:00 PM GPS time (deadline 12:15 PM).',
+                                        },
+                                        {
+                                            caseName: 'Bus GPS is 12:00 PM, punched 12:25 PM',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '12:00 PM',
+                                            punchTime: '12:25 PM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Punched 10 mins after 12:15 PM deadline.',
+                                        },
+                                        {
+                                            caseName: 'Afternoon shift, morning bus GPS',
+                                            shiftTime: '02:00 PM',
+                                            busTime: '08:45 AM',
+                                            punchTime: '02:20 PM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Compares 02:20 PM punch against 08:45 AM bus (+15m = 09:00 AM).',
+                                        },
+                                        {
+                                            caseName: 'No bus GPS time',
+                                            shiftTime: '09:00 AM',
+                                            busTime: '—',
+                                            punchTime: '09:25 AM',
+                                            late: true,
+                                            status: 'Late',
+                                            reason: 'Has pass, but no valid GPS first-in time found for that date.',
+                                        },
+                                    ].map((row) => (
+                                        <tr
+                                            key={row.caseName}
+                                            className="hover:bg-slate-100/50 dark:hover:bg-slate-800/40"
+                                        >
+                                            <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-200">
+                                                {row.caseName}
+                                            </td>
+                                            <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                                {row.shiftTime}
+                                            </td>
+                                            <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                                {row.busTime}
+                                            </td>
+                                            <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                                                {row.punchTime}
+                                            </td>
+                                            <td className="px-3 py-2 whitespace-nowrap">
+                                                <span
+                                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                                        row.late
+                                                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                                                            : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                                    }`}
+                                                >
+                                                    {row.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
+                                                {row.reason}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div className="mt-5">
                         <SettingsSaveBar
                             onSave={handleSaveTransportValidation}
                             saving={saving}
