@@ -68,3 +68,7 @@ Thumbs.db
 # One-off script output (scan/reconcile dry-run artifacts)
 backend/scripts/_*
 
+# Local Excel sheets & Office lock files
+*.xlsx
+~$*
+
