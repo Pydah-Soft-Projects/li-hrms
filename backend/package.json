@@ -6,6 +6,8 @@
     "dev": "nodemon --max-old-space-size=4096 server.js",
     "start": "node --max-old-space-size=4096 server.js",
     "seed:admin": "node scripts/seedSuperAdmin.js",
+    "seed:demo": "node scripts/seedDemo.js",
+    "seed:demo:reset": "node scripts/seedDemo.js --reset-demo",
     "seed:summary-sandbox": "node scripts/seed-summary-calculation-sandbox.js",
     "test": "jest",
     "test:api": "jest tests/api",
