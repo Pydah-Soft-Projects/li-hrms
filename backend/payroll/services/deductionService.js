@@ -495,14 +495,13 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
       effectiveEarlyCount = Math.max(0, totalEarlyOccurrences - freeEarlyOuts);
       effectiveCount = effectiveLateCount + effectiveEarlyCount;
 
-      const lateStep = (lateThreshold > freeLateIns && freeLateIns > 0) ? Math.max(1, lateThreshold - freeLateIns) : lateThreshold;
-      if (effectiveLateCount >= lateStep) {
-        const multiplier = Math.floor(effectiveLateCount / lateStep);
-        const remainder = effectiveLateCount % lateStep;
+      if (effectiveLateCount >= lateThreshold) {
+        const multiplier = Math.floor(effectiveLateCount / lateThreshold);
+        const remainder = effectiveLateCount % lateThreshold;
         lateDaysDeducted = calculateDaysToDeduct(
           multiplier,
           remainder,
-          lateStep,
+          lateThreshold,
           rules.deductionType,
           rules.deductionDays,
           rules.deductionAmount,
@@ -511,14 +510,13 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
         );
       }
 
-      const earlyStep = (earlyThreshold > freeEarlyOuts && freeEarlyOuts > 0) ? Math.max(1, earlyThreshold - freeEarlyOuts) : earlyThreshold;
-      if (effectiveEarlyCount >= earlyStep) {
-        const multiplier = Math.floor(effectiveEarlyCount / earlyStep);
-        const remainder = effectiveEarlyCount % earlyStep;
+      if (effectiveEarlyCount >= earlyThreshold) {
+        const multiplier = Math.floor(effectiveEarlyCount / earlyThreshold);
+        const remainder = effectiveEarlyCount % earlyThreshold;
         earlyDaysDeducted = calculateDaysToDeduct(
           multiplier,
           remainder,
-          earlyStep,
+          earlyThreshold,
           rules.deductionType,
           rules.deductionDays,
           rules.deductionAmount,
@@ -532,9 +530,7 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
     } else {
       // Legacy Combined mode
       effectiveCount = Math.max(0, combined - freeAllowed);
-      const combinedStep = (rules.combinedCountThreshold > freeAllowed && freeAllowed > 0)
-        ? Math.max(1, rules.combinedCountThreshold - freeAllowed)
-        : (rules.combinedCountThreshold || 1);
+      const combinedStep = Number(rules.combinedCountThreshold) || 1;
       if (effectiveCount >= combinedStep) {
         const multiplier = Math.floor(effectiveCount / combinedStep);
         const remainder = effectiveCount % combinedStep;
