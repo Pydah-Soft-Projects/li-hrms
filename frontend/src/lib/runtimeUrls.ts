@@ -2,8 +2,9 @@ const DEFAULT_API_FALLBACK = 'https://hrms.pydah.edu.in/api';
 
 function isNonLocalBrowser(): boolean {
   if (typeof window === 'undefined') return false;
-  const host = window.location.hostname;
-  return Boolean(host && host !== 'localhost' && host !== '127.0.0.1');
+  const { hostname, port } = window.location;
+  if (port === '3000') return false;
+  return Boolean(hostname && hostname !== 'localhost' && hostname !== '127.0.0.1');
 }
 
 /**
