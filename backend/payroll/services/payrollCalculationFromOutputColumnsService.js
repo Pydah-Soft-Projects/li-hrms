@@ -920,8 +920,10 @@ async function resolveFieldValue(fieldPath, employee, employeeId, month, payRegi
   }
 
   // Already in record (from a previous step)? Coerce only numeric paths.
-  // loanAdvance.* is excluded: getValueByPath returns 0 before apply when deferred to column loop.
-  const isLoanAdvancePath = path.startsWith('loanAdvance.');
+  // loanAdvance.* and uncomputed deductions.statutoryAmount:* are excluded: getValueByPath returns 0 before apply.
+  const isLoanAdvancePath =
+    path.startsWith('loanAdvance.') ||
+    (path.startsWith('deductions.statutoryAmount:') && !Array.isArray(record.deductions?.statutoryDeductions));
   if (!isLoanAdvancePath) {
     const existing = getValueByPath(record, path);
     if (existing !== '' && existing !== undefined && existing !== null) {
