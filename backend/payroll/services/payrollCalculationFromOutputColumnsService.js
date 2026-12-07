@@ -1150,6 +1150,17 @@ async function resolveFieldValue(fieldPath, employee, employeeId, month, payRegi
     }));
     record.deductions.statutoryCumulative = totalStatutory;
     record.deductions.totalStatutoryEmployee = totalStatutory;
+    if (colContext && typeof colContext === 'object') {
+      colContext.statutoryCumulative = totalStatutory;
+      colContext.statutory_deductions = totalStatutory;
+    }
+    if (path.startsWith('deductions.statutoryAmount:')) {
+      const targetCode = path.slice('deductions.statutoryAmount:'.length).trim();
+      const matched = record.deductions.statutoryDeductions.find(
+        (s) => s && (String(s.code).trim() === targetCode || String(s.name).trim() === targetCode)
+      );
+      return matched != null && typeof matched.employeeAmount === 'number' ? matched.employeeAmount : 0;
+    }
     return totalStatutory;
   }
 
@@ -1524,7 +1535,7 @@ async function calculatePayrollFromOutputColumns(employeeId, month, userId, opti
           }
         )
         : 0;
-      if (fieldPath) setValueByPath(record, fieldPath, val);
+      if (fieldPath && !fieldPath.includes(':')) setValueByPath(record, fieldPath, val);
     }
     row[header] = val;
     const numForContext = typeof val === 'number' && !Number.isNaN(val) ? val : (Number(val) || 0);
