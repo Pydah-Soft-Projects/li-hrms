@@ -1,5 +1,6 @@
 import { clearWorkspaceData } from '@/contexts/WorkspaceContext';
 import { alertConfirm, ledgerSwalFire } from '@/lib/customSwal';
+import { getApiBaseUrl } from './runtimeUrls';
 
 export interface User {
   id: string;
@@ -344,7 +345,7 @@ export const auth = {
     const accessToken = auth.getToken();
 
     try {
-      const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://hrms.pydah.edu.in/api';
+      const API_BASE_URL = getApiBaseUrl();
       await fetch(`${API_BASE_URL}/auth/logout`, {
         method: 'POST',
         headers: {

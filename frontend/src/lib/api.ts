@@ -1,6 +1,7 @@
 import { auth } from './auth';
+import { getApiBaseUrl } from './runtimeUrls';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'https://hrms.pydah.edu.in/api';
+const API_BASE_URL = getApiBaseUrl();
 
 // Workspace types - defined first as they're used in ApiResponse
 export interface WorkspaceModule {

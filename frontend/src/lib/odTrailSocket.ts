@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client';
 import { auth } from './auth';
+import { getSocketBaseUrl } from './runtimeUrls';
 
 type TrailPoint = {
   latitude: number;
@@ -14,8 +15,7 @@ type TrailPoint = {
 
 let socket: Socket | null = null;
 
-const apiBase = process.env.NEXT_PUBLIC_API_URL || 'http://192.168.0.36:5000/api';
-const socketBase = apiBase.replace(/\/api\/?$/, '');
+const socketBase = getSocketBaseUrl();
 
 function getSocket(): Socket | null {
   if (typeof window === 'undefined') return null;
