@@ -87,20 +87,35 @@ async function main() {
       .map((id) => (typeof id === 'string' ? new mongoose.Types.ObjectId(id) : id));
 
     const loans = await loanCol
-      .find({ _id: { $in: loanIds } })
-      .project({ _id: 1, 'repayment.remainingBalance': 1, transactions: 1 })
+      .find({
+        emp_no: pr.emp_no,
+        requestType: 'loan',
+        $or: [
+          { status: { $in: ['active', 'disbursed'] } },
+          { _id: { $in: loanIds } },
+        ],
+      })
+      .project({ _id: 1, status: 1, 'repayment.remainingBalance': 1, 'disbursement.disbursedAt': 1, appliedAt: 1, transactions: 1 })
       .toArray();
-    const loanMap = new Map(loans.map((l) => [String(l._id), l]));
 
+    const monthEnd = new Date(`${args.month}-28T23:59:59.999Z`);
     let expectedBefore = 0;
-    for (const item of breakdown) {
-      const loan = loanMap.get(String(item.loanId));
-      if (!loan) continue;
+    for (const loan of loans) {
+      const refDate = loan.disbursement?.disbursedAt || loan.appliedAt;
+      if (refDate && new Date(refDate) > monthEnd && !loanIds.some((id) => String(id) === String(loan._id))) {
+        continue;
+      }
       const curRem = round2(loan.repayment?.remainingBalance);
-      const emiForLoan = round2(item.emiAmount);
-      expectedBefore = round2(
-        expectedBefore + (wasMonthSettledOnLoan(loan, args.month) ? curRem + emiForLoan : curRem)
+      const settledTxn = (Array.isArray(loan.transactions) ? loan.transactions : []).find(
+        (t) =>
+          t &&
+          t.transactionType === 'emi_payment' &&
+          (String(t.payrollCycle || '').trim() === args.month ||
+            String(t.payrollSettlementKey || '').includes(`:${args.month}:`))
       );
+      const emiBack = settledTxn ? round2(settledTxn.amount) : 0;
+      const beforeForLoan = Math.max(0, round2(curRem + emiBack));
+      expectedBefore = round2(expectedBefore + beforeForLoan);
     }
 
     const expectedAfter = Math.max(0, round2(expectedBefore - novEMI));
