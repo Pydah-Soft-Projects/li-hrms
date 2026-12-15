@@ -2085,8 +2085,14 @@ export const api = {
     });
   },
 
-  toggleUserStatus: async (id: string): Promise<ApiResponse<User>> => {
-    return apiRequest<User>(`/users/${id}/toggle-status`, { method: 'PUT' });
+  toggleUserStatus: async (
+    id: string,
+    options?: { deactivateEmployee?: boolean }
+  ): Promise<ApiResponse<User & { employeeDeactivated?: boolean }>> => {
+    return apiRequest<User & { employeeDeactivated?: boolean }>(`/users/${id}/toggle-status`, {
+      method: 'PUT',
+      ...(options ? { body: JSON.stringify(options) } : {}),
+    });
   },
 
   // ==========================================

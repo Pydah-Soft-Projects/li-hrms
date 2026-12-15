@@ -54,6 +54,34 @@ const resolveFeatureControl = (user) => {
   return effectivePermissions;
 };
 
+/**
+ * When a User record is deactivated, cross-check whether a linked Employee
+ * record is still active so the person can still log in as an employee.
+ */
+async function findActiveLinkedEmployee(userDoc, includePassword = false) {
+  if (!userDoc) return null;
+  const orConditions = [];
+  if (userDoc.employeeRef) orConditions.push({ _id: userDoc.employeeRef });
+  if (userDoc.employeeId) orConditions.push({ emp_no: String(userDoc.employeeId).toUpperCase() });
+  if (!orConditions.length) return null;
+
+  let query = Employee.findOne({ $or: orConditions, is_active: { $ne: false } });
+  if (includePassword) {
+    query = query.select('+password');
+  }
+  const emp = await query;
+  if (!emp) return null;
+
+  if (emp.leftDate) {
+    const startOfToday = new Date();
+    startOfToday.setUTCHours(0, 0, 0, 0);
+    if (new Date(emp.leftDate) < startOfToday) {
+      return null;
+    }
+  }
+  return emp;
+}
+
 exports.login = async (req, res) => {
   try {
     const { identifier: bodyIdentifier, email, password } = req.body;
@@ -121,6 +149,16 @@ exports.login = async (req, res) => {
     }
 
     console.log(`[AuthLogin] Found ${userType} for identifier ${identifier}: ID ${user._id}`);
+
+    // If User account is deactivated, cross-check if linked Employee record is still active
+    if (userType === 'user' && !user.isActive) {
+      const activeEmployeeFallback = await findActiveLinkedEmployee(user, true);
+      if (activeEmployeeFallback) {
+        console.log(`[AuthLogin] User account is inactive; falling back to active Employee ${activeEmployeeFallback.emp_no}`);
+        user = activeEmployeeFallback;
+        userType = 'employee';
+      }
+    }
 
     // Check if user/employee is active
     const isActive = userType === 'user' ? user.isActive : user.is_active;
@@ -520,6 +558,14 @@ exports.ssoLogin = async (req, res) => {
       });
     }
 
+    if (userType === 'user' && !user.isActive) {
+      const activeEmployeeFallback = await findActiveLinkedEmployee(user, true);
+      if (activeEmployeeFallback) {
+        user = activeEmployeeFallback;
+        userType = 'employee';
+      }
+    }
+
     const isActive = userType === 'user' ? user.isActive : user.is_active;
     if (!isActive) {
       return res.status(401).json({
@@ -838,6 +884,14 @@ exports.forgotPassword = async (req, res) => {
 
     if (!userBase) {
       return res.status(404).json({ success: false, message: 'No account found' });
+    }
+
+    if (userType === 'user' && !userBase.isActive) {
+      const activeEmployeeFallback = await findActiveLinkedEmployee(userBase, false);
+      if (activeEmployeeFallback) {
+        userBase = activeEmployeeFallback;
+        userType = 'employee';
+      }
     }
 
     if (userType === 'user' ? !userBase.isActive : !userBase.is_active) {

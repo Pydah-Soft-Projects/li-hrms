@@ -41,6 +41,7 @@ import ProfileApprovalFieldsConfig, {
   type ProfileApprovalConfig,
 } from '@/components/users/ProfileApprovalFieldsConfig';
 import ModulePermissionBadges, { moduleShouldShowInPermissionView } from '@/components/users/ModulePermissionBadges';
+import { DeactivateUserDialog } from '@/components/users/DeactivateUserDialog';
 import Link from 'next/link';
 import { expandLegacyPromotionTransferPermissions } from '@/lib/userFeaturePermissions';
 import Spinner from '@/components/Spinner';
@@ -392,6 +393,8 @@ export default function UsersPage() {
   const [showViewDialog, setShowViewDialog] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [selectedViewUser, setSelectedViewUser] = useState<User | null>(null);
+  const [deactivateTargetUser, setDeactivateTargetUser] = useState<User | null>(null);
+  const [deactivatingUser, setDeactivatingUser] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'permissions'>('overview');
 
   const [formData, setFormData] = useState<UserFormData>({
@@ -968,6 +971,11 @@ export default function UsersPage() {
 
   // Handle toggle status
   const handleToggleStatus = async (user: User) => {
+    if (user.isActive) {
+      setDeactivateTargetUser(user);
+      return;
+    }
+
     try {
       const res = await api.toggleUserStatus(user._id);
       if (res.success) {
@@ -979,6 +987,30 @@ export default function UsersPage() {
       }
     } catch (err: any) {
       setError(err.message || 'Failed to update status');
+    }
+  };
+
+  const handleConfirmDeactivate = async (deactivateEmployee: boolean) => {
+    if (!deactivateTargetUser) return;
+    setDeactivatingUser(true);
+    try {
+      const res = await api.toggleUserStatus(deactivateTargetUser._id, { deactivateEmployee });
+      if (res.success) {
+        setSuccess(
+          res.message ||
+            (deactivateEmployee
+              ? 'User and employee record deactivated successfully'
+              : 'User deactivated successfully')
+        );
+        setDeactivateTargetUser(null);
+        loadData();
+      } else {
+        setError(res.message || 'Failed to deactivate user');
+      }
+    } catch (err: any) {
+      setError(err.message || 'Failed to deactivate user');
+    } finally {
+      setDeactivatingUser(false);
     }
   };
 
@@ -4062,6 +4094,14 @@ export default function UsersPage() {
             setFormData({ ...formData, profileApprovalConfig: next });
           }
         }}
+      />
+
+      <DeactivateUserDialog
+        open={deactivateTargetUser !== null}
+        user={deactivateTargetUser}
+        submitting={deactivatingUser}
+        onClose={() => setDeactivateTargetUser(null)}
+        onConfirm={handleConfirmDeactivate}
       />
     </div>
   );

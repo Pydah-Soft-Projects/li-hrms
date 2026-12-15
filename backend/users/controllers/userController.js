@@ -1164,6 +1164,7 @@ exports.resetPassword = async (req, res) => {
 // @access  Private (Super Admin, Sub Admin)
 exports.toggleUserStatus = async (req, res) => {
   try {
+    const deactivateEmployee = req.body?.deactivateEmployee === true;
     const user = await User.findById(req.params.id);
     if (!user) {
       return res.status(404).json({
@@ -1185,14 +1186,44 @@ exports.toggleUserStatus = async (req, res) => {
     user.isActive = !user.isActive;
     await user.save();
 
+    // Resolve linked employee (used for history and optional complete employee deactivation)
+    let linkedEmployee = null;
+    if (user.employeeRef) {
+      linkedEmployee = await Employee.findById(user.employeeRef);
+    }
+    if (!linkedEmployee && user.employeeId) {
+      linkedEmployee = await Employee.findOne({ emp_no: user.employeeId });
+    }
+    const empNoForHistory = user.employeeId || linkedEmployee?.emp_no || null;
+
+    let employeeDeactivated = false;
+    if (!user.isActive && deactivateEmployee && linkedEmployee && linkedEmployee.is_active !== false) {
+      linkedEmployee.is_active = false;
+      await linkedEmployee.save();
+      employeeDeactivated = true;
+
+      try {
+        await EmployeeHistory.create({
+          emp_no: linkedEmployee.emp_no,
+          event: 'status_deactivated',
+          performedBy: req.user._id,
+          performedByName: req.user.name,
+          performedByRole: req.user.role,
+          details: {
+            previousState: true,
+            newState: false,
+            source: 'user_management',
+            userId: user._id,
+          },
+          comments: 'Employee record deactivated completely from User Management',
+        });
+      } catch (err) {
+        console.error('Failed to log employee deactivation history:', err.message);
+      }
+    }
+
     // Employee history: toggle active status (temporary deactivation / activation)
     try {
-      let empNoForHistory = user.employeeId;
-      if (!empNoForHistory && user.employeeRef) {
-        const empDoc = await Employee.findById(user.employeeRef).select('emp_no');
-        empNoForHistory = empDoc?.emp_no;
-      }
-
       if (empNoForHistory && originalIsActive !== user.isActive) {
         await EmployeeHistory.create({
           emp_no: empNoForHistory,
@@ -1202,10 +1233,13 @@ exports.toggleUserStatus = async (req, res) => {
           performedByRole: req.user.role,
           details: {
             userId: user._id,
+            deactivateEmployee: employeeDeactivated,
           },
           comments: user.isActive
             ? 'User account activated (access restored)'
-            : 'User account temporarily deactivated',
+            : employeeDeactivated
+              ? 'User account and employee record deactivated from User Management'
+              : 'User account temporarily deactivated (employee record kept active)',
         });
       }
     } catch (err) {
@@ -1220,16 +1254,23 @@ exports.toggleUserStatus = async (req, res) => {
       details: {
         previousState: originalIsActive,
         newState: user.isActive,
+        deactivateEmployee: employeeDeactivated,
       },
       comments: user.isActive
         ? 'User account activated (access restored)'
-        : 'User account deactivated (access revoked)',
+        : employeeDeactivated
+          ? 'User account and linked employee record deactivated'
+          : 'User account deactivated (access revoked; employee record kept active)',
     });
 
     res.status(200).json({
       success: true,
-      message: `User ${user.isActive ? 'activated' : 'deactivated'} successfully`,
-      data: { isActive: user.isActive },
+      message: user.isActive
+        ? 'User activated successfully'
+        : employeeDeactivated
+          ? 'User and employee record deactivated successfully'
+          : 'User deactivated successfully',
+      data: { isActive: user.isActive, employeeDeactivated },
     });
   } catch (error) {
     console.error('Error toggling user status:', error);

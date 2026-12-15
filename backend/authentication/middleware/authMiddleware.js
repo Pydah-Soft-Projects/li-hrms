@@ -22,6 +22,12 @@ async function loadAuthIdentity(userId) {
           { employeeId: authEmployee.emp_no },
         ],
       }).select('-password');
+
+      // If the person logged in via their active Employee record while their
+      // User account is deactivated, do not block their employee session.
+      if (authUser && !authUser.isActive) {
+        authUser = null;
+      }
     }
   }
 
