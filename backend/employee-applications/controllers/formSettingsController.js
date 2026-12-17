@@ -583,9 +583,17 @@ exports.updateField = async (req, res) => {
 
     const field = group.fields[fieldIndex];
 
-    // All fields can be fully modified
+    // System default fields that are already required cannot be reverted to optional
+    if (field.isSystem && field.isRequired && fieldData.isRequired === false) {
+      return res.status(400).json({
+        success: false,
+        message: 'System default required fields cannot be changed back to not required',
+      });
+    }
+
+    // All allowed properties can be updated (preserve id and system flag)
     Object.keys(fieldData).forEach((key) => {
-      if (key !== 'id') {
+      if (key !== 'id' && !(field.isSystem && key === 'isSystem')) {
         field[key] = fieldData[key];
       }
     });

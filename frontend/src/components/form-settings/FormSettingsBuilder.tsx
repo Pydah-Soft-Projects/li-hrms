@@ -152,7 +152,7 @@ export default function FormSettingsBuilder() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Set<string>>(new Set());
-  const [editingQuestion, setEditingQuestion] = useState<{ groupId: string; fieldId: string } | null>(null);
+  const [editingQuestion, setEditingQuestion] = useState<{ groupId: string; fieldId: string; initialIsRequired?: boolean } | null>(null);
   const [editingSection, setEditingSection] = useState<string | null>(null);
   const [showAddSection, setShowAddSection] = useState(false);
   const [showAddQuestion, setShowAddQuestion] = useState<string | null>(null);
@@ -678,7 +678,14 @@ export default function FormSettingsBuilder() {
                   {expandedSections.has(group.id) ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
                 </span>
                 <div className="min-w-0">
-                  <h3 className="font-medium text-slate-900 dark:text-white truncate">{group.label}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-medium text-slate-900 dark:text-white truncate">{group.label}</h3>
+                    {group.isSystem && (
+                      <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        System Default
+                      </span>
+                    )}
+                  </div>
                   {group.description && (
                     <p className="text-sm text-slate-500 dark:text-slate-400 truncate">{group.description}</p>
                   )}
@@ -737,14 +744,16 @@ export default function FormSettingsBuilder() {
                 >
                   <Layers className="h-4 w-4" />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => handleDeleteSection(group.id)}
-                  className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-800 dark:hover:text-red-400"
-                  title="Delete section"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {!group.isSystem && (
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteSection(group.id)}
+                    className="rounded p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-800 dark:hover:text-red-400"
+                    title="Delete section"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -979,7 +988,7 @@ export default function FormSettingsBuilder() {
                                     label="Question type"
                                   />
                                 ) : (
-                                  <p className="text-xs text-slate-500">Type: {getQuestionTypeLabel(field.type)} (system field)</p>
+                                  <p className="text-xs text-slate-500">Type: {getQuestionTypeLabel(field.type)} (System Default)</p>
                                 )}
                                 {!field.isSystem ? (
                                   <FieldTypeConfigPanel
@@ -1022,21 +1031,29 @@ export default function FormSettingsBuilder() {
                                 ) : null}
                                 <div className="flex items-center gap-4">
                                   <label className="flex items-center gap-2 cursor-pointer">
-                                    <input
-                                      type="checkbox"
-                                      checked={field.isRequired || false}
-                                      onChange={(e) => {
-                                        const next = settings.groups.map((g) =>
-                                          g.id === group.id
-                                            ? { ...g, fields: g.fields.map((f) => (f.id === field.id ? { ...f, isRequired: e.target.checked } : f)) }
-                                            : g
-                                        );
-                                        setSettings({ ...settings, groups: next });
-                                      }}
-                                      disabled={field.isSystem}
-                                      className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
-                                    />
-                                    <span className="text-sm text-slate-700 dark:text-slate-300">Required</span>
+                                      <input
+                                        type="checkbox"
+                                        checked={field.isRequired || false}
+                                        onChange={(e) => {
+                                          if (field.isSystem && editingQuestion?.initialIsRequired && !e.target.checked) {
+                                            return;
+                                          }
+                                          const next = settings.groups.map((g) =>
+                                            g.id === group.id
+                                              ? { ...g, fields: g.fields.map((f) => (f.id === field.id ? { ...f, isRequired: e.target.checked } : f)) }
+                                              : g
+                                          );
+                                          setSettings({ ...settings, groups: next });
+                                        }}
+                                        disabled={Boolean(field.isSystem && editingQuestion?.initialIsRequired)}
+                                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-60"
+                                      />
+                                      <span className="text-sm text-slate-700 dark:text-slate-300">
+                                        Required
+                                        {field.isSystem && editingQuestion?.initialIsRequired ? (
+                                          <span className="ml-1 text-xs text-slate-400">(System Default)</span>
+                                        ) : null}
+                                      </span>
                                   </label>
                                   <label className="flex items-center gap-2 cursor-pointer">
                                     <input
@@ -1098,6 +1115,9 @@ export default function FormSettingsBuilder() {
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-medium text-slate-800 dark:text-white">{field.label}</span>
+                                  {field.isSystem && (
+                                    <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">System Default</span>
+                                  )}
                                   {field.isRequired && (
                                     <span className="rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">Required</span>
                                   )}
@@ -1130,20 +1150,22 @@ export default function FormSettingsBuilder() {
                                 </button>
                                 <button
                                   type="button"
-                                  onClick={() => setEditingQuestion({ groupId: group.id, fieldId: field.id })}
+                                  onClick={() => setEditingQuestion({ groupId: group.id, fieldId: field.id, initialIsRequired: !!field.isRequired })}
                                   className="rounded-xl p-2.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-300 transition-colors"
                                   title="Edit question"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteQuestion(group.id, field.id)}
-                                  className="rounded-xl p-2.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-700 dark:hover:text-red-400 transition-colors"
-                                  title="Delete question"
-                                >
-                                  <Trash2 className="h-4 w-4" />
-                                </button>
+                                {!field.isSystem && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteQuestion(group.id, field.id)}
+                                    className="rounded-xl p-2.5 text-slate-400 hover:bg-red-50 hover:text-red-600 dark:hover:bg-slate-700 dark:hover:text-red-400 transition-colors"
+                                    title="Delete question"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                )}
                               </div>
                             </div>
                           )}
