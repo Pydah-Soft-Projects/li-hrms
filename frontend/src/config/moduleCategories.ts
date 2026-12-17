@@ -137,8 +137,14 @@ function hasModulePermission(moduleCode: string, featureControl: string[]): bool
             featureControl.includes(`${code}:read`) ||
             featureControl.includes(`${code}:write`) ||
             featureControl.includes(`${code}:verify`) ||
+            featureControl.includes(`${code}:bank`) ||
+            featureControl.includes(`${code}:edit`) ||
+            featureControl.includes(`${code}:second_salary`) ||
+            featureControl.includes(`${code}:file`) ||
             featureControl.includes(`${code}:terminate`) ||
-            featureControl.includes(`${code}:release`)
+            featureControl.includes(`${code}:release`) ||
+            featureControl.includes(`${code}:profile_approval`) ||
+            featureControl.includes(`${code}:abscond`)
     );
 }
 

@@ -7,13 +7,19 @@ const { applyScopeFilter } = require('../shared/middleware/dataScopeMiddleware')
 const authorizeProfileApprover = (req, res, next) => {
   const role = req.user?.role;
   const features = Array.isArray(req.user?.featureControl) ? req.user.featureControl : [];
-  if (
-    ['super_admin', 'sub_admin', 'hr'].includes(role) ||
-    features.includes('EMPLOYEES:profile_approval') ||
-    features.includes('EMPLOYEES:manage') ||
-    features.includes('EMPLOYEES:verify') ||
-    features.includes('EMPLOYEES:edit')
-  ) {
+  if (role === 'super_admin') {
+    return next();
+  }
+  if (features.length > 0) {
+    if (features.includes('EMPLOYEES:profile_approval')) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: 'You are not authorized to access profile approval requests',
+    });
+  }
+  if (['sub_admin', 'hr'].includes(role)) {
     return next();
   }
   return res.status(403).json({

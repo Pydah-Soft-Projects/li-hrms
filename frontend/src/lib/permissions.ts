@@ -765,10 +765,7 @@ export function canApproveProfileRequests(user: User | null | undefined): boolea
     if (!user.featureControl || user.featureControl.length === 0) {
         return hasAnyRole(user, ['super_admin', 'sub_admin', 'hr']);
     }
-    return user.featureControl.includes('EMPLOYEES:profile_approval') ||
-        user.featureControl.includes('EMPLOYEES:manage') ||
-        user.featureControl.includes('EMPLOYEES:verify') ||
-        user.featureControl.includes('EMPLOYEES:edit');
+    return user.featureControl.includes('EMPLOYEES:profile_approval');
 }
 
 const PROFILE_FIELD_ALIASES: Record<string, string[]> = {

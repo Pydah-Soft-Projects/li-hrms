@@ -254,12 +254,11 @@ exports.createRequest = async (req, res) => {
             comments: comments || ''
         });
 
-        // AUTO-APPROVE: super_admin always bypasses review; others need explicit EMPLOYEES:edit permission
-        const requestingUser = await require('../../users/model/User').findById(req.user._id).select('featureControl role');
-        const hasEditPermission = requestingUser?.featureControl?.includes('EMPLOYEES:edit');
+        // AUTO-APPROVE: only super_admin bypasses review; others submit as pending for scoped approvers
+        const requestingUser = await require('../../users/model/User').findById(req.user._id).select('role');
         const isSuperAdmin = (requestingUser?.role || req.user?.role) === 'super_admin';
 
-        if (hasEditPermission || isSuperAdmin) {
+        if (isSuperAdmin) {
             await applyChangesToEmployee(employee, filteredChanges);
 
             request.status = 'approved';

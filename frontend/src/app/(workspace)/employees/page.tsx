@@ -18,6 +18,7 @@ import {
   canCreateApplication,
   canEditSecondSalary,
   canViewApplications as hasViewApplicationsPermission,
+  canApproveProfileRequests as hasProfileApprovalPermission,
   canVerifyFeature,
   canUpdateBankDetails,
   canFinalizeSalary
@@ -480,8 +481,8 @@ export default function EmployeesPage() {
     const user = auth.getUser();
     if (!user || !editingEmployee) return false;
     
-    // Admins and users with explicit Edit permission bypass profile requests
-    if (user.role === 'super_admin' || user.role === 'sub_admin' || user.featureControl?.includes('EMPLOYEES:edit')) {
+    // Only Super Admin bypasses profile requests
+    if (user.role === 'super_admin') {
       return false;
     }
     
@@ -491,14 +492,7 @@ export default function EmployeesPage() {
 
   const canManageUpdateRequests = useMemo(() => {
     const user = auth.getUser() || currentUser;
-    if (!user) return false;
-    if (['super_admin', 'sub_admin', 'hr'].includes(user.role)) return true;
-    return Boolean(
-      user.featureControl?.includes('EMPLOYEES:profile_approval') ||
-      user.featureControl?.includes('EMPLOYEES:manage') ||
-      user.featureControl?.includes('EMPLOYEES:verify') ||
-      user.featureControl?.includes('EMPLOYEES:edit')
-    );
+    return hasProfileApprovalPermission(user as any);
   }, [currentUser]);
 
   const pendingUpdateForViewing = useMemo(() => {
@@ -1531,13 +1525,7 @@ export default function EmployeesPage() {
     try {
       setLoadingUpdateRequests(true);
       const user = auth.getUser();
-      const hasApproverRole = user && (
-        ['super_admin', 'sub_admin', 'hr'].includes(user.role) ||
-        user.featureControl?.includes('EMPLOYEES:profile_approval') ||
-        user.featureControl?.includes('EMPLOYEES:manage') ||
-        user.featureControl?.includes('EMPLOYEES:verify') ||
-        user.featureControl?.includes('EMPLOYEES:edit')
-      );
+      const hasApproverRole = hasProfileApprovalPermission(user as any);
       const response = hasApproverRole
         ? await api.getEmployeeUpdateRequests()
         : await api.getMyEmployeeUpdateRequests();
@@ -3383,6 +3371,12 @@ export default function EmployeesPage() {
   const user = auth.getUser();
   const hasViewPermission = userForPermissions ? canViewEmployees(userForPermissions as any) : false;
   const hasManagePermission = userForPermissions ? canEditEmployee(userForPermissions as any) : false;
+  const hasDirectEditPermission = userForPermissions
+    ? (userForPermissions.role === 'super_admin' ||
+        (userForPermissions.featureControl && userForPermissions.featureControl.length > 0
+          ? userForPermissions.featureControl.includes('EMPLOYEES:edit')
+          : userForPermissions.role === 'sub_admin'))
+    : false;
 
   const handleSubmitBankUpdate = async (bankFormData: any) => {
     if (!viewingEmployee) return;
@@ -4199,6 +4193,15 @@ export default function EmployeesPage() {
                         </td>
                         <td className="whitespace-nowrap px-3 py-2 text-right">
                           <div className="flex items-center justify-end gap-1  group-hover:opacity-100 transition-opacity">
+                            {hasDirectEditPermission && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleEdit(employee); }}
+                                className="w-8 h-8 flex items-center justify-center rounded-lg text-text-secondary hover:bg-blue-500/10 hover:text-blue-600 transition-all font-bold"
+                                title="Edit Employee"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
                             {hasManagePermission && (
                               <>
                                 {employee.leftDate && (
@@ -4418,6 +4421,15 @@ export default function EmployeesPage() {
 
                   {/* Card Actions */}
                   <div className="flex items-center gap-1.5 pt-2 border-t border-border-base/50">
+                    {hasDirectEditPermission && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleEdit(employee); }}
+                        className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 transition-colors"
+                        title="Edit Employee"
+                      >
+                        <Edit2 className="h-3 w-3" />
+                      </button>
+                    )}
                     {hasManagePermission && (
                       <>
                         {employee.leftDate && (
@@ -6636,6 +6648,18 @@ export default function EmployeesPage() {
                       className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-black uppercase tracking-widest text-indigo-700 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/20 dark:text-slate-400"
                     >
                       Update Bank Details
+                    </button>
+                  )}
+                  {activeTab === 'employees' && hasDirectEditPermission && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowViewDialog(false);
+                        handleEdit(viewingEmployee);
+                      }}
+                      className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-sm font-medium text-blue-700 transition hover:bg-blue-100 dark:border-blue-800 dark:bg-blue-900/20 dark:text-blue-400"
+                    >
+                      Edit
                     </button>
                   )}
                   <button

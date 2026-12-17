@@ -65,8 +65,32 @@ router.post('/bulk-resend-credentials', authorize('super_admin'), employeeContro
 // Bulk export passwords (Super Admin)
 router.post('/bulk-export-passwords', authorize('super_admin'), employeeController.bulkExportEmployeePasswords);
 
-// Update employee (Super Admin, Sub Admin, HR)
-router.put('/:empNo', authorize('manager', 'super_admin', 'sub_admin', 'hr'), upload.any(), employeeController.updateEmployee);
+const authorizeEmployeeEdit = (req, res, next) => {
+  const role = req.user?.role;
+  const features = Array.isArray(req.user?.featureControl) ? req.user.featureControl : [];
+  if (role === 'super_admin') {
+    return next();
+  }
+  if (features.length > 0) {
+    if (features.includes('EMPLOYEES:edit')) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: 'Edit permission (EMPLOYEES:edit) is required to update employee records',
+    });
+  }
+  if (['manager', 'sub_admin', 'hr'].includes(role)) {
+    return next();
+  }
+  return res.status(403).json({
+    success: false,
+    message: 'User role is not authorized to update employee records',
+  });
+};
+
+// Update employee (Super Admin, Sub Admin, HR, Manager, or users with EMPLOYEES:edit / EMPLOYEES:write)
+router.put('/:empNo', authorizeEmployeeEdit, upload.any(), employeeController.updateEmployee);
 
 // Set employee left date (Super Admin, Sub Admin, HR)
 router.put('/:empNo/left-date', authorize('manager', 'super_admin', 'sub_admin', 'hr'), employeeController.setLeftDate);

@@ -1309,7 +1309,7 @@ exports.updateEmployee = async (req, res) => {
     );
     const isOnlyActiveStatusChange = targetIsActive !== undefined && nonStatusKeys.length === 0;
 
-    if (!isSuperAdmin && !isSubAdmin && !isOwner && !hasEditPermission && !isOnlyActiveStatusChange) {
+    if (!isSuperAdmin && !isOwner && !isOnlyActiveStatusChange) {
       console.log(`[updateEmployee] Redirecting to Profile Request for user: ${req.user.name} (${req.user.role})`);
 
       const existingObj = existingEmployee.toObject({ virtuals: false });
