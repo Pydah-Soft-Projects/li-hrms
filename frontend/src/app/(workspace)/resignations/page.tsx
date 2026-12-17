@@ -13,7 +13,7 @@ import {
 } from '@/lib/employeeGroupScopeUtils';
 import { auth } from '@/lib/auth';
 import { MultiSelect } from '@/components/MultiSelect';
-import { canViewResignation, canViewTerminationRequests, canApplyResignation, canTerminateEmployee, canAbscondEmployee, canAccessResignationsPage, canManageResignationRequest } from '@/lib/permissions';
+import { canViewResignation, canViewTerminationRequests, canViewAbscondRequests, canApplyResignation, canTerminateEmployee, canAbscondEmployee, canAccessResignationsPage, canManageResignationRequest } from '@/lib/permissions';
 import { toast, ToastContainer } from 'react-toastify';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -402,6 +402,9 @@ const matchesRequestTypeAccess = (req: ResignationRequest, user: any, settings: 
   if (!user) return false;
   if (req.requestType === 'termination') {
     return canViewTerminationRequests(user, settings);
+  }
+  if (req.requestType === 'obsconded' || req.requestType === 'absconded') {
+    return canViewAbscondRequests(user, settings);
   }
   return canViewResignation(user);
 };
@@ -1398,11 +1401,11 @@ export default function ResignationsPage() {
     );
   }
 
-  const pageTitle = canViewResignation(currentUser as any) && canViewTerminationRequests(currentUser as any, resignationSettings)
-    ? 'Resignations & Terminations'
-    : canViewTerminationRequests(currentUser as any, resignationSettings)
-      ? 'Terminations'
-      : 'Resignations';
+  const visibleSections: string[] = [];
+  if (canViewResignation(currentUser as any)) visibleSections.push('Resignations');
+  if (canViewTerminationRequests(currentUser as any, resignationSettings)) visibleSections.push('Terminations');
+  if (canViewAbscondRequests(currentUser as any, resignationSettings)) visibleSections.push('Abscond');
+  const pageTitle = visibleSections.length > 0 ? visibleSections.join(' & ') : 'Resignations';
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-900 pb-10 pt-1">
@@ -1981,12 +1984,12 @@ export default function ResignationsPage() {
                 {(canApplyResignation(currentUser as any) || canTerminateEmployee(currentUser as any, resignationSettings) || canAbscondEmployee(currentUser as any, resignationSettings)) && !applySelfOnly && (
                 <div>
                   <label className="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Request Type</label>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex flex-wrap gap-2">
                     {canApplyResignation(currentUser as any) && (
                     <button
                       type="button"
                       onClick={() => handleApplyTypeChange('resignation')}
-                      className={`h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                      className={`flex-1 min-w-[110px] h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
                         applyType === 'resignation'
                           ? 'bg-green-500/10 border-green-500 text-green-700 dark:text-green-400'
                           : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
@@ -2000,7 +2003,7 @@ export default function ResignationsPage() {
                     <button
                       type="button"
                       onClick={() => handleApplyTypeChange('termination')}
-                      className={`h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                      className={`flex-1 min-w-[110px] h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
                         applyType === 'termination'
                           ? 'bg-rose-500/10 border-rose-500 text-rose-700 dark:text-rose-400'
                           : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'
@@ -2014,7 +2017,7 @@ export default function ResignationsPage() {
                     <button
                       type="button"
                       onClick={() => handleApplyTypeChange('obsconded')}
-                      className={`h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                      className={`flex-1 min-w-[110px] h-11 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
                         applyType === 'obsconded'
                           ? 'bg-amber-500/10 border-amber-500 text-amber-700 dark:text-amber-400'
                           : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'

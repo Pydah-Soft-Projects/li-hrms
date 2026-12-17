@@ -36,20 +36,36 @@ function hasModuleWrite(user, code) {
   return fc.includes(code) || fc.includes(`${code}:write`);
 }
 
-function hasModuleTerminate(user, code) {
+function hasModuleTerminateRead(user) {
   if (!user) return false;
   if (user.role === 'super_admin') return true;
   const fc = resolveFeatureControl(user);
   if (!fc.length) return false;
-  return fc.includes(`${code}:terminate`);
+  return hasModuleRead(user, 'TERMINATION');
 }
 
-function hasModuleAbscond(user, code) {
+function hasModuleTerminate(user) {
   if (!user) return false;
   if (user.role === 'super_admin') return true;
   const fc = resolveFeatureControl(user);
   if (!fc.length) return false;
-  return fc.includes(`${code}:abscond`);
+  return hasModuleWrite(user, 'TERMINATION');
+}
+
+function hasModuleAbscondRead(user) {
+  if (!user) return false;
+  if (user.role === 'super_admin') return true;
+  const fc = resolveFeatureControl(user);
+  if (!fc.length) return false;
+  return hasModuleRead(user, 'ABSCOND');
+}
+
+function hasModuleAbscond(user) {
+  if (!user) return false;
+  if (user.role === 'super_admin') return true;
+  const fc = resolveFeatureControl(user);
+  if (!fc.length) return false;
+  return hasModuleWrite(user, 'ABSCOND');
 }
 
 function canInitiateTerminationLegacy(user, settings) {
@@ -79,8 +95,8 @@ function assertCanCreateRequest(user, requestType, settings) {
       }
       return;
     }
-    if (!hasModuleAbscond(user, 'RESIGNATION') && !hasModuleTerminate(user, 'RESIGNATION')) {
-      const err = new Error('You do not have abscond permission for resignations.');
+    if (!hasModuleAbscond(user, 'RESIGNATION')) {
+      const err = new Error('You do not have write permission for Abscond.');
       err.statusCode = 403;
       throw err;
     }
@@ -124,8 +140,8 @@ function assertCanViewRequests(user) {
   if (!fc.length) return;
 
   const canRes = hasModuleRead(user, 'RESIGNATION');
-  const canTerm = hasModuleTerminate(user, 'RESIGNATION');
-  const canAbscond = hasModuleAbscond(user, 'RESIGNATION');
+  const canTerm = hasModuleTerminateRead(user, 'RESIGNATION');
+  const canAbscond = hasModuleAbscondRead(user, 'RESIGNATION');
 
   if (!canRes && !canTerm && !canAbscond) {
     const err = new Error('You do not have permission to view resignation, termination or abscond requests.');
@@ -150,8 +166,8 @@ function assertCanManageRequest(user, requestType, settings) {
       }
       return;
     }
-    if (!hasModuleAbscond(user, 'RESIGNATION') && !hasModuleTerminate(user, 'RESIGNATION')) {
-      const err = new Error('You do not have abscond permission for resignations.');
+    if (!hasModuleAbscond(user, 'RESIGNATION')) {
+      const err = new Error('You do not have write permission for Abscond.');
       err.statusCode = 403;
       throw err;
     }
@@ -199,8 +215,8 @@ function buildRequestTypeFilter(user) {
   if (!fc.length) return null;
 
   const canRes = hasModuleRead(user, 'RESIGNATION');
-  const canTerm = hasModuleTerminate(user, 'RESIGNATION');
-  const canAbscond = hasModuleAbscond(user, 'RESIGNATION');
+  const canTerm = hasModuleTerminateRead(user, 'RESIGNATION');
+  const canAbscond = hasModuleAbscondRead(user, 'RESIGNATION');
 
   if (canRes && canTerm && canAbscond) return null;
 

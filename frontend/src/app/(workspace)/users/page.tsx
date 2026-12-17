@@ -2462,28 +2462,32 @@ export default function UsersPage() {
                                           <td className="rounded-l-xl px-3 py-3 text-sm font-medium text-slate-700 dark:text-slate-200">{module.label}</td>
                                           <td className="px-3 py-3">
                                             <div className="flex flex-wrap gap-2">
-                                              <button
-                                                type="button"
-                                                onClick={toggleRead}
-                                                title={getReadButtonTitle(module.code)}
-                                                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasRead
-                                                  ? 'bg-blue-500 text-white shadow-sm'
-                                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                                  }`}
-                                              >
-                                                {getReadButtonLabel(module.code)}
-                                              </button>
-                                              <button
-                                                type="button"
-                                                onClick={toggleWrite}
-                                                title={getWriteButtonTitle(module.code)}
-                                                className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasWrite
-                                                  ? 'bg-emerald-500 text-white shadow-sm'
-                                                  : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                                  }`}
-                                              >
-                                                {getWriteButtonLabel(module.code)}
-                                              </button>
+                                              {module.code !== 'RESIGNATION' && (
+                                                <>
+                                                  <button
+                                                    type="button"
+                                                    onClick={toggleRead}
+                                                    title={getReadButtonTitle(module.code)}
+                                                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasRead
+                                                      ? 'bg-blue-500 text-white shadow-sm'
+                                                      : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                                      }`}
+                                                  >
+                                                    {getReadButtonLabel(module.code)}
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    onClick={toggleWrite}
+                                                    title={getWriteButtonTitle(module.code)}
+                                                    className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasWrite
+                                                      ? 'bg-emerald-500 text-white shadow-sm'
+                                                      : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                                      }`}
+                                                  >
+                                                    {getWriteButtonLabel(module.code)}
+                                                  </button>
+                                                </>
+                                              )}
                                               {(module as any).terminable && (
                                                 <button
                                                   type="button"
@@ -3095,28 +3099,32 @@ export default function UsersPage() {
                                   >
                                     <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{module.label}</span>
                                     <div className="flex flex-wrap gap-2 justify-end max-w-[70%]">
-                                      <button
-                                        type="button"
-                                        onClick={toggleRead}
-                                        title={getReadButtonTitle(module.code)}
-                                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasRead
-                                          ? 'bg-blue-500 text-white shadow-sm'
-                                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                          }`}
-                                      >
-                                        {getReadButtonLabel(module.code)}
-                                      </button>
-                                      <button
-                                        type="button"
-                                        onClick={toggleWrite}
-                                        title={getWriteButtonTitle(module.code)}
-                                        className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasWrite
-                                          ? 'bg-emerald-500 text-white shadow-sm'
-                                          : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                          }`}
-                                      >
-                                        {getWriteButtonLabel(module.code)}
-                                      </button>
+                                      {module.code !== 'RESIGNATION' && (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={toggleRead}
+                                            title={getReadButtonTitle(module.code)}
+                                            className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasRead
+                                              ? 'bg-blue-500 text-white shadow-sm'
+                                              : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                              }`}
+                                          >
+                                            {getReadButtonLabel(module.code)}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={toggleWrite}
+                                            title={getWriteButtonTitle(module.code)}
+                                            className={`px-2.5 py-1 text-xs font-semibold rounded-md transition-all ${hasWrite
+                                              ? 'bg-emerald-500 text-white shadow-sm'
+                                              : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                              }`}
+                                          >
+                                            {getWriteButtonLabel(module.code)}
+                                          </button>
+                                        </>
+                                      )}
                                       {(module as any).terminable && (
                                         <button
                                           type="button"
@@ -3510,29 +3518,33 @@ export default function UsersPage() {
                                       className="flex items-center justify-between rounded-lg p-2 transition-colors hover:bg-white dark:hover:bg-slate-700/50"
                                     >
                                       <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{module.label}</span>
-                                      <div className="grid w-full max-w-[22rem] grid-cols-3 gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={toggleRead}
-                                          title={getReadButtonTitle(module.code)}
-                                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all ${hasRead
-                                            ? 'bg-blue-500 text-white shadow-sm'
-                                            : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                            }`}
-                                        >
-                                          {getReadButtonLabel(module.code)}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={toggleWrite}
-                                          title={getWriteButtonTitle(module.code)}
-                                          className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all ${hasWrite
-                                            ? 'bg-emerald-500 text-white shadow-sm'
-                                            : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
-                                            }`}
-                                        >
-                                          {getWriteButtonLabel(module.code)}
-                                        </button>
+                                      <div className={module.code === 'RESIGNATION' ? 'flex flex-wrap gap-2 justify-end' : 'grid w-full max-w-[22rem] grid-cols-3 gap-2'}>
+                                        {module.code !== 'RESIGNATION' && (
+                                          <>
+                                            <button
+                                              type="button"
+                                              onClick={toggleRead}
+                                              title={getReadButtonTitle(module.code)}
+                                              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all ${hasRead
+                                                ? 'bg-blue-500 text-white shadow-sm'
+                                                : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                                }`}
+                                            >
+                                              {getReadButtonLabel(module.code)}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={toggleWrite}
+                                              title={getWriteButtonTitle(module.code)}
+                                              className={`px-2.5 py-1 text-xs font-medium rounded-md transition-all ${hasWrite
+                                                ? 'bg-emerald-500 text-white shadow-sm'
+                                                : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'
+                                                }`}
+                                            >
+                                              {getWriteButtonLabel(module.code)}
+                                            </button>
+                                          </>
+                                        )}
                                         {(module as any).terminable && (
                                           <button
                                             type="button"

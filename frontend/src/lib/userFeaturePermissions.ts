@@ -50,6 +50,10 @@ export type ModulePermissionFlags = {
   hasRelease: boolean;
   hasProfileApproval: boolean;
   hasAbscond: boolean;
+  hasTerminationRead: boolean;
+  hasTerminationWrite: boolean;
+  hasAbscondRead: boolean;
+  hasAbscondWrite: boolean;
 };
 
 export function collectModulePermissionFlags(
@@ -72,6 +76,10 @@ export function collectModulePermissionFlags(
     hasRelease: module.releasable ? fc.includes(featurePerm(code, FEATURE_SUFFIX.release)) : false,
     hasProfileApproval: module.profileApprover ? fc.includes(featurePerm(code, FEATURE_SUFFIX.profileApproval)) : false,
     hasAbscond: module.abscondable ? fc.includes(featurePerm(code, FEATURE_SUFFIX.abscond)) : false,
+    hasTerminationRead: code === 'RESIGNATION' ? (fc.includes('TERMINATION:read') || fc.includes('TERMINATION:write') || fc.includes('TERMINATION')) : false,
+    hasTerminationWrite: code === 'RESIGNATION' ? (fc.includes('TERMINATION:write') || fc.includes('TERMINATION')) : false,
+    hasAbscondRead: code === 'RESIGNATION' ? (fc.includes('ABSCOND:read') || fc.includes('ABSCOND:write') || fc.includes('ABSCOND')) : false,
+    hasAbscondWrite: code === 'RESIGNATION' ? (fc.includes('ABSCOND:write') || fc.includes('ABSCOND')) : false,
   };
 }
 
@@ -87,7 +95,11 @@ export function moduleHasAnyGrantedPermission(flags: ModulePermissionFlags): boo
     flags.hasTerminate ||
     flags.hasRelease ||
     flags.hasProfileApproval ||
-    flags.hasAbscond
+    flags.hasAbscond ||
+    flags.hasTerminationRead ||
+    flags.hasTerminationWrite ||
+    flags.hasAbscondRead ||
+    flags.hasAbscondWrite
   );
 }
 

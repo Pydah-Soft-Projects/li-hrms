@@ -153,6 +153,70 @@ export default function ModuleGranularPermissionToggles({
     ) : null,
   ].filter(Boolean);
 
+  if (code === 'RESIGNATION') {
+    const groups = [
+      { label: 'Resignations', permCode: 'RESIGNATION' },
+      { label: 'Terminations', permCode: 'TERMINATION' },
+      { label: 'Abscond', permCode: 'ABSCOND' },
+    ];
+
+    const stripLegacy = (list: string[], permCode: string) =>
+      list.filter((f) => {
+        if (permCode === 'TERMINATION' && f === 'RESIGNATION:terminate') return false;
+        if (permCode === 'ABSCOND' && f === 'RESIGNATION:abscond') return false;
+        return true;
+      });
+
+    const toggleGroupRead = (permCode: string, hasRead: boolean) => {
+      const cleaned = stripLegacy(fc, permCode).filter(
+        (f) => f !== permCode && f !== `${permCode}:read` && f !== `${permCode}:write`
+      );
+      onChange(hasRead ? cleaned : [...cleaned, `${permCode}:read`]);
+    };
+
+    const toggleGroupWrite = (permCode: string, hasWrite: boolean) => {
+      const cleaned = stripLegacy(fc, permCode).filter((f) => f !== permCode && f !== `${permCode}:write`);
+      if (hasWrite) {
+        onChange(cleaned);
+      } else {
+        const next = cleaned.includes(`${permCode}:read`) ? cleaned : [...cleaned, `${permCode}:read`];
+        onChange([...next, `${permCode}:write`]);
+      }
+    };
+
+    return (
+      <div className="flex flex-wrap items-start gap-4">
+        {groups.map(({ label, permCode }) => {
+          const hasWrite = fc.includes(permCode) || fc.includes(`${permCode}:write`);
+          const hasRead = hasWrite || fc.includes(`${permCode}:read`);
+          return (
+            <div key={permCode} className="flex flex-col gap-1">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {label}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <ToggleButton
+                  active={hasRead}
+                  onClick={() => toggleGroupRead(permCode, hasRead)}
+                  title={`${label}: Read access`}
+                  label="Read"
+                  activeClass="bg-blue-500"
+                />
+                <ToggleButton
+                  active={hasWrite}
+                  onClick={() => toggleGroupWrite(permCode, hasWrite)}
+                  title={`${label}: Write access`}
+                  label="Write"
+                  activeClass="bg-emerald-500"
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <div className="flex max-w-[22rem] flex-wrap gap-2">
       {extraButtons.map((button) => (

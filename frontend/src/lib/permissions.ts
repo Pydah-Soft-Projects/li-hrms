@@ -395,8 +395,27 @@ export function canApproveResignation(user: User): boolean {
 }
 
 /**
- * Terminate permission — independent of read/write. Must be explicitly granted via RESIGNATION:terminate.
- * When featureControl is empty, falls back to resignation settings terminationAllowedRoles.
+ * Terminate read permission — TERMINATION:read (or TERMINATION:write / legacy RESIGNATION:terminate).
+ */
+export function canViewTerminationRequests(
+    user: User,
+    settings?: { workflow?: { terminationAllowedRoles?: string[] } }
+): boolean {
+    if (!user) return false;
+    if (user.role === 'super_admin') return true;
+    if (!hasAnyRole(user, ['sub_admin', 'hr', 'hod', 'manager'])) return false;
+
+    if (!user.featureControl || user.featureControl.length === 0) {
+        const role = String(user.role || '').toLowerCase();
+        const allowedRoles = settings?.workflow?.terminationAllowedRoles || ['super_admin', 'hr'];
+        return allowedRoles.includes(role);
+    }
+
+    return canViewFeature(user, 'TERMINATION');
+}
+
+/**
+ * Terminate write permission — TERMINATION:write.
  */
 export function canTerminateEmployee(
     user: User,
@@ -412,19 +431,31 @@ export function canTerminateEmployee(
         return allowedRoles.includes(role);
     }
 
-    return user.featureControl.includes('RESIGNATION:terminate');
-}
-
-export function canViewTerminationRequests(
-    user: User,
-    settings?: { workflow?: { terminationAllowedRoles?: string[] } }
-): boolean {
-    return canTerminateEmployee(user, settings);
+    return canManageFeature(user, 'TERMINATION');
 }
 
 /**
- * Abscond permission — independent of read/write. Must be explicitly granted via RESIGNATION:abscond or RESIGNATION:terminate.
- * When featureControl is empty, falls back to resignation settings terminationAllowedRoles.
+ * Abscond read permission — ABSCOND:read (or ABSCOND:write).
+ */
+export function canViewAbscondRequests(
+    user: User,
+    settings?: { workflow?: { terminationAllowedRoles?: string[] } }
+): boolean {
+    if (!user) return false;
+    if (user.role === 'super_admin') return true;
+    if (!hasAnyRole(user, ['sub_admin', 'hr', 'hod', 'manager'])) return false;
+
+    if (!user.featureControl || user.featureControl.length === 0) {
+        const role = String(user.role || '').toLowerCase();
+        const allowedRoles = settings?.workflow?.terminationAllowedRoles || ['super_admin', 'hr'];
+        return allowedRoles.includes(role);
+    }
+
+    return canViewFeature(user, 'ABSCOND');
+}
+
+/**
+ * Abscond write permission — ABSCOND:write.
  */
 export function canAbscondEmployee(
     user: User,
@@ -440,11 +471,11 @@ export function canAbscondEmployee(
         return allowedRoles.includes(role);
     }
 
-    return user.featureControl.includes('RESIGNATION:abscond') || user.featureControl.includes('RESIGNATION:terminate');
+    return canManageFeature(user, 'ABSCOND');
 }
 
 export function canAccessResignationsPage(user: User): boolean {
-    return canViewResignation(user) || canViewTerminationRequests(user) || canAbscondEmployee(user);
+    return canViewResignation(user) || canViewTerminationRequests(user) || canViewAbscondRequests(user);
 }
 
 export function canManageResignationRequest(

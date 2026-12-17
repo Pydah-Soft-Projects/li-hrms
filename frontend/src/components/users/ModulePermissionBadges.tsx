@@ -79,6 +79,18 @@ function renderBadges(
       {flags.hasProfileApproval ? (
         <Badge label="Profile Appr" className={isMatrix ? 'bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400' : 'bg-purple-50 text-purple-700 dark:bg-purple-500/10 dark:text-purple-300'} />
       ) : null}
+      {flags.hasTerminationRead ? (
+        <Badge label="Term Read" className={isMatrix ? 'bg-orange-50 text-orange-600 dark:bg-orange-500/10 dark:text-orange-400' : 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300'} />
+      ) : null}
+      {flags.hasTerminationWrite ? (
+        <Badge label="Term Write" className={isMatrix ? 'bg-orange-50 text-orange-700 dark:bg-orange-500/10 dark:text-orange-300' : 'bg-orange-100 text-orange-800 dark:bg-orange-500/20 dark:text-orange-200'} />
+      ) : null}
+      {flags.hasAbscondRead ? (
+        <Badge label="Abscond Read" className={isMatrix ? 'bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-400' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'} />
+      ) : null}
+      {flags.hasAbscondWrite ? (
+        <Badge label="Abscond Write" className={isMatrix ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200'} />
+      ) : null}
     </>
   );
 }
