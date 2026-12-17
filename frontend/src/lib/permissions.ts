@@ -92,7 +92,7 @@ export const PAGE_PERMISSIONS: Record<string, UserRole[]> = {
     '/complaints': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
     '/transport': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
     '/divisions': ['sub_admin', 'hr'],
-    '/employee-updates': ['sub_admin', 'hr'],
+    '/employee-updates': ['sub_admin', 'hr', 'hod', 'manager', 'employee'],
     '/superadmin/holidays': ['sub_admin', 'hr', 'manager'],
     '/superadmin/manual-deductions': ['sub_admin', 'hr', 'super_admin'],
 };
@@ -763,9 +763,11 @@ export function canApproveProfileRequests(user: User | null | undefined): boolea
     if (!user) return false;
     if (user.role === 'super_admin') return true;
     if (!user.featureControl || user.featureControl.length === 0) {
-        return hasAnyRole(user, ['super_admin', 'sub_admin']);
+        return hasAnyRole(user, ['super_admin', 'sub_admin', 'hr']);
     }
     return user.featureControl.includes('EMPLOYEES:profile_approval') ||
+        user.featureControl.includes('EMPLOYEES:manage') ||
+        user.featureControl.includes('EMPLOYEES:verify') ||
         user.featureControl.includes('EMPLOYEES:edit');
 }
 

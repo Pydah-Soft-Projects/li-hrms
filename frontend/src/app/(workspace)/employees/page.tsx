@@ -493,7 +493,12 @@ export default function EmployeesPage() {
     const user = auth.getUser() || currentUser;
     if (!user) return false;
     if (['super_admin', 'sub_admin', 'hr'].includes(user.role)) return true;
-    return user.featureControl?.includes('EMPLOYEES:manage') || user.featureControl?.includes('EMPLOYEES:verify');
+    return Boolean(
+      user.featureControl?.includes('EMPLOYEES:profile_approval') ||
+      user.featureControl?.includes('EMPLOYEES:manage') ||
+      user.featureControl?.includes('EMPLOYEES:verify') ||
+      user.featureControl?.includes('EMPLOYEES:edit')
+    );
   }, [currentUser]);
 
   const pendingUpdateForViewing = useMemo(() => {
@@ -991,13 +996,13 @@ export default function EmployeesPage() {
       }
       loadApplications();
     } else if (activeTab === 'requests') {
-      if (!canViewApplications && userRole) {
+      if (!canViewApplications && !canManageUpdateRequests && userRole) {
         setActiveTab('employees');
         return;
       }
       loadUpdateRequests();
     }
-  }, [activeTab, canViewApplications, userRole, selectedDivisionFilter, selectedDepartmentFilter, selectedDesignationFilter, selectedEmployeeGroupFilter, applicationSearchTerm]);
+  }, [activeTab, canViewApplications, canManageUpdateRequests, userRole, selectedDivisionFilter, selectedDepartmentFilter, selectedDesignationFilter, selectedEmployeeGroupFilter, applicationSearchTerm]);
 
   useEffect(() => {
     setFilteredDesignations(designations);
@@ -1526,7 +1531,13 @@ export default function EmployeesPage() {
     try {
       setLoadingUpdateRequests(true);
       const user = auth.getUser();
-      const hasApproverRole = user && (['super_admin', 'sub_admin', 'hr'].includes(user.role) || user.featureControl?.includes('EMPLOYEES:manage') || user.featureControl?.includes('EMPLOYEES:verify'));
+      const hasApproverRole = user && (
+        ['super_admin', 'sub_admin', 'hr'].includes(user.role) ||
+        user.featureControl?.includes('EMPLOYEES:profile_approval') ||
+        user.featureControl?.includes('EMPLOYEES:manage') ||
+        user.featureControl?.includes('EMPLOYEES:verify') ||
+        user.featureControl?.includes('EMPLOYEES:edit')
+      );
       const response = hasApproverRole
         ? await api.getEmployeeUpdateRequests()
         : await api.getMyEmployeeUpdateRequests();
@@ -3505,15 +3516,17 @@ export default function EmployeesPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            {canViewApplications ? (
+            {(canViewApplications || canManageUpdateRequests) ? (
               <div className="relative flex h-10 items-center rounded-xl border border-border bg-surface p-1 shadow-xs">
                 <div
                   className={`absolute h-8 rounded-lg bg-primary shadow-md transition-all duration-300 ease-in-out ${
                     activeTab === 'employees'
                       ? 'left-1 w-32'
-                      : activeTab === 'applications'
+                      : canViewApplications && activeTab === 'applications'
                         ? 'left-[calc(8rem+4px)] w-40'
-                        : 'left-[calc(18rem+8px)] w-48'
+                        : canViewApplications
+                          ? 'left-[calc(18rem+8px)] w-48'
+                          : 'left-[calc(8rem+4px)] w-48'
                   }`}
                 />
                 <button
@@ -3526,23 +3539,25 @@ export default function EmployeesPage() {
                 >
                   Employees
                 </button>
-                <button
-                  onClick={() => setActiveTab('applications')}
-                  className={`relative z-10 w-40 px-4 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-2 ${
-                    activeTab === 'applications'
-                      ? 'text-white font-bold'
-                      : 'text-text-secondary hover:text-primary'
-                  }`}
-                >
-                  Applications
-                  {pendingApplications.length > 0 && (
-                    <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                      activeTab === 'applications' ? 'bg-white/25 text-white' : 'bg-red-500 text-white'
-                    }`}>
-                      {pendingApplications.length}
-                    </span>
-                  )}
-                </button>
+                {canViewApplications && (
+                  <button
+                    onClick={() => setActiveTab('applications')}
+                    className={`relative z-10 w-40 px-4 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-2 ${
+                      activeTab === 'applications'
+                        ? 'text-white font-bold'
+                        : 'text-text-secondary hover:text-primary'
+                    }`}
+                  >
+                    Applications
+                    {pendingApplications.length > 0 && (
+                      <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                        activeTab === 'applications' ? 'bg-white/25 text-white' : 'bg-red-500 text-white'
+                      }`}>
+                        {pendingApplications.length}
+                      </span>
+                    )}
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveTab('requests')}
                   className={`relative z-10 w-48 px-2 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${

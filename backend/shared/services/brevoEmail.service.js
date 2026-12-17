@@ -3,12 +3,12 @@ require('dotenv').config();
 
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
-const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || 'team@pydasoft.in';
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL;
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || 'HRMS Support';
 
-if (!BREVO_API_KEY) {
+if (!BREVO_API_KEY || !BREVO_SENDER_EMAIL) {
     console.warn(
-        '[BrevoEmail] Missing BREVO_API_KEY. Email sending will fail until the environment variable is set.'
+        '[BrevoEmail] Missing BREVO_API_KEY or BREVO_SENDER_EMAIL. Email sending will fail until the environment variables are set.'
     );
 }
 
@@ -21,6 +21,10 @@ const sendEmailViaBrevo = async ({
 }) => {
     if (!BREVO_API_KEY) {
         throw new Error('Brevo API key is not configured');
+    }
+
+    if (!BREVO_SENDER_EMAIL) {
+        throw new Error('Brevo sender email is not configured');
     }
 
     if (!to || (!Array.isArray(to) && !to.trim())) {
@@ -80,6 +84,10 @@ const sendEmailViaBrevo = async ({
 const sendTemplateEmailViaBrevo = async ({ to, templateId, params = {} }) => {
     if (!BREVO_API_KEY) {
         throw new Error('Brevo API key is not configured');
+    }
+
+    if (!BREVO_SENDER_EMAIL) {
+        throw new Error('Brevo sender email is not configured');
     }
 
     if (!to || (!Array.isArray(to) && !to.trim())) {

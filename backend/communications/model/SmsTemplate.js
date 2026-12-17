@@ -15,7 +15,7 @@ const smsTemplateSchema = new mongoose.Schema({
   subject: { type: String, trim: true, default: '' },
   body: { type: String, required: true, trim: true },
   dlt_template_id: { type: String, trim: true, default: '' },
-  sender_id: { type: String, trim: true, default: 'PYDAHK' },
+  sender_id: { type: String, trim: true, default: '' },
   placeholders: [{ type: String }],
   var_mappings: [{
     type: { type: String, enum: ['dynamic', 'static'], default: 'dynamic' },

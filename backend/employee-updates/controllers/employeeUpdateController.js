@@ -299,7 +299,12 @@ exports.getRequests = async (req, res) => {
         const query = {};
         if (status) query.status = status;
 
-        const requests = await EmployeeUpdateApplication.find(query)
+        if (req.scopeFilter && Object.keys(req.scopeFilter).length > 0) {
+            const scopedEmployeeIds = await Employee.find(req.scopeFilter).distinct('_id');
+            query.employeeId = { $in: scopedEmployeeIds };
+        }
+
+        let requests = await EmployeeUpdateApplication.find(query)
             .populate({
                 path: 'employeeId',
                 select: 'employee_name profilePhoto emp_no division_id department_id designation_id dynamicFields salaries email phone_number address blood_group qualifications dob doj gender marital_status gross_salary bank_account_no bank_name bank_place ifsc_code pf_number esi_number salary_mode ctcSalary calculatedSalary paidLeaves allottedLeaves casualLeaves sickLeaves maternityLeaves onDutyLeaves compensatoryOffs second_salary is_active leftDate leftReason applyProfessionTax applyESI applyPF applyAttendanceDeduction deductLateIn deductEarlyOut deductPermission deductAbsent',
@@ -310,7 +315,37 @@ exports.getRequests = async (req, res) => {
                 ]
             })
             .populate('createdBy', 'name')
-            .sort({ createdAt: -1 });
+            .sort({ createdAt: -1 })
+            .lean();
+
+        const User = require('../../users/model/User');
+        const approverUser = await User.findById(req.user._id).select('role profileApprovalConfig').lean();
+        const isSuperAdmin = (approverUser?.role || req.user?.role) === 'super_admin';
+
+        if (!isSuperAdmin && approverUser?.profileApprovalConfig && approverUser.profileApprovalConfig.allFields === false) {
+            const allowedSet = expandAllowedFields(approverUser.profileApprovalConfig.allowedFields || []);
+            requests = requests
+                .map((reqDoc) => {
+                    const filteredChanges = {};
+                    const filteredPrev = {};
+                    const changes = reqDoc.requestedChanges || {};
+                    const prev = reqDoc.previousValues || {};
+                    Object.keys(changes).forEach((k) => {
+                        if (allowedSet.has(k)) {
+                            filteredChanges[k] = changes[k];
+                            if (Object.prototype.hasOwnProperty.call(prev, k)) {
+                                filteredPrev[k] = prev[k];
+                            }
+                        }
+                    });
+                    return {
+                        ...reqDoc,
+                        requestedChanges: filteredChanges,
+                        previousValues: filteredPrev,
+                    };
+                })
+                .filter((reqDoc) => Object.keys(reqDoc.requestedChanges || {}).length > 0);
+        }
 
         res.json({
             success: true,
@@ -403,8 +438,28 @@ exports.approveRequest = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Request not found' });
         }
 
+        if (req.scopeFilter && Object.keys(req.scopeFilter).length > 0) {
+            const inScope = await Employee.exists({ $and: [{ _id: request.employeeId }, req.scopeFilter] });
+            if (!inScope) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'You are not authorized to reject requests outside your data scope'
+                });
+            }
+        }
+
         if (request.status !== 'pending') {
             return res.status(400).json({ success: false, message: 'Request is already processed' });
+        }
+
+        if (req.scopeFilter && Object.keys(req.scopeFilter).length > 0) {
+            const inScope = await Employee.exists({ $and: [{ _id: request.employeeId }, req.scopeFilter] });
+            if (!inScope) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'You are not authorized to approve requests outside your data scope'
+                });
+            }
         }
 
         const employee = await Employee.findById(request.employeeId);
@@ -579,8 +634,28 @@ exports.rejectRequest = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Request not found' });
         }
 
+        if (req.scopeFilter && Object.keys(req.scopeFilter).length > 0) {
+            const inScope = await Employee.exists({ $and: [{ _id: request.employeeId }, req.scopeFilter] });
+            if (!inScope) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'You are not authorized to reject requests outside your data scope'
+                });
+            }
+        }
+
         if (request.status !== 'pending') {
             return res.status(400).json({ success: false, message: 'Request is already processed' });
+        }
+
+        if (req.scopeFilter && Object.keys(req.scopeFilter).length > 0) {
+            const inScope = await Employee.exists({ $and: [{ _id: request.employeeId }, req.scopeFilter] });
+            if (!inScope) {
+                return res.status(403).json({
+                    success: false,
+                    message: 'You are not authorized to approve requests outside your data scope'
+                });
+            }
         }
 
         request.status = 'rejected';

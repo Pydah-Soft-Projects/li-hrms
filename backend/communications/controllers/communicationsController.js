@@ -66,7 +66,7 @@ exports.sendBroadcast = async (req, res) => {
       templateId = null,
       scheduledFor = null,
       dltTemplateId = '',
-      senderId = 'PYDAHK',
+      senderId = process.env.BULK_SMS_SENDER_ID,
       varMappings = []
     } = req.body;
 
@@ -155,7 +155,7 @@ exports.sendBroadcast = async (req, res) => {
           const smsRes = await sendSmsThroughBulkSmsApps({
             numbers: customPhoneList,
             message: formatMessage(body, {}, activeVarMappings),
-            senderId: senderId || 'PYDAHK',
+            senderId: senderId || process.env.BULK_SMS_SENDER_ID,
             templateId: dltTemplateId || undefined,
           });
 
@@ -207,7 +207,7 @@ exports.sendBroadcast = async (req, res) => {
               const smsRes = await sendSmsThroughBulkSmsApps({
                 numbers: phoneNumbers,
                 message: formatMessage(body, {}, activeVarMappings),
-                senderId: senderId || 'PYDAHK',
+                senderId: senderId || process.env.BULK_SMS_SENDER_ID,
                 templateId: dltTemplateId || undefined,
               });
 
@@ -273,7 +273,7 @@ exports.sendBroadcast = async (req, res) => {
                 const smsRes = await sendSmsThroughBulkSmsApps({
                   numbers: [phone],
                   message: personalizedMsg,
-                  senderId: senderId || 'PYDAHK',
+                  senderId: senderId || process.env.BULK_SMS_SENDER_ID,
                   templateId: dltTemplateId || undefined,
                 });
 
@@ -513,7 +513,7 @@ exports.createTemplate = async (req, res) => {
       subject = '',
       body,
       dlt_template_id = '',
-      sender_id = 'PYDAHK',
+      sender_id = process.env.BULK_SMS_SENDER_ID || '',
       var_mappings = []
     } = req.body;
 

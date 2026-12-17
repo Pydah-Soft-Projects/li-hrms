@@ -70,7 +70,7 @@ export default function UpdateRequestReviewModal({
 }: UpdateRequestReviewModalProps) {
     const [selectedFields, setSelectedFields] = React.useState<string[]>([]);
 
-    const currentUser = auth.getUser();
+    const currentUser = React.useMemo(() => auth.getUser(), []);
     const isSuperAdmin = currentUser?.role === 'super_admin';
     const profileConfig = (currentUser as any)?.profileApprovalConfig;
     const isRestricted = !isSuperAdmin && profileConfig && profileConfig.allFields === false;
@@ -382,6 +382,8 @@ export default function UpdateRequestReviewModal({
                                 const formattedOld = resolveValue(oldValue, field);
                                 const formattedNew = resolveValue(newValue, field);
                                 if (formattedOld === formattedNew) return false;
+
+                                if (isRestricted && !isFieldAllowed(field)) return false;
 
                                 return true;
                             })

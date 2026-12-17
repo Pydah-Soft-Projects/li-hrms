@@ -1,15 +1,16 @@
 const axios = require('axios');
+require('dotenv').config();
 
-const BULK_SMS_API_KEY = process.env.BULK_SMS_API_KEY || '7c9c967a-4ce9-4748-9dc7-d2aaef847275';
-const BULK_SMS_SENDER_ID = process.env.BULK_SMS_SENDER_ID || 'PYDAHK';
+const BULK_SMS_API_KEY = process.env.BULK_SMS_API_KEY;
+const BULK_SMS_SENDER_ID = process.env.BULK_SMS_SENDER_ID;
 const BULK_SMS_ENGLISH_API_URL =
     process.env.BULK_SMS_ENGLISH_API_URL || 'https://www.bulksmsapps.com/api/apismsv2.aspx';
 const BULK_SMS_UNICODE_API_URL =
     process.env.BULK_SMS_UNICODE_API_URL || 'https://www.bulksmsapps.com/api/apibulkv2.aspx';
 
-if (!BULK_SMS_API_KEY) {
+if (!BULK_SMS_API_KEY || !BULK_SMS_SENDER_ID) {
     console.warn(
-        '[BulkSMS] Missing BULK_SMS_API_KEY. SMS sending will fail until the environment variable is set.'
+        '[BulkSMS] Missing BULK_SMS_API_KEY or BULK_SMS_SENDER_ID. SMS sending will fail until these environment variables are set.'
     );
 }
 
@@ -88,6 +89,10 @@ const sendSmsThroughBulkSmsApps = async ({
 
     if (!BULK_SMS_API_KEY) {
         throw new Error('Bulk SMS API key is not configured');
+    }
+
+    if (!senderId) {
+        throw new Error('Bulk SMS sender ID is not configured');
     }
 
     const sanitizedNumbers = normalizeNumbers(numbers);

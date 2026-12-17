@@ -12,6 +12,7 @@ import { toast } from 'react-toastify';
 import Spinner from '@/components/Spinner';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRoleAccess } from '@/hooks/useRoleAccess';
+import { canApproveProfileRequests } from '@/lib/permissions';
 import {
     CheckCircle,
     XCircle,
@@ -50,6 +51,7 @@ interface UpdateRequest {
 const UpdateRequestsPage = () => {
     const { user, loading: authLoading } = useAuth();
     const { isHR, isSubAdmin, isSuperAdmin } = useRoleAccess();
+    const canViewProfileApprovals = isHR || isSubAdmin || isSuperAdmin || canApproveProfileRequests(user as any);
 
     const [requests, setRequests] = useState<UpdateRequest[]>([]);
     const [loading, setLoading] = useState(true);
@@ -105,12 +107,12 @@ const UpdateRequestsPage = () => {
     };
 
     useEffect(() => {
-        if (!authLoading && (isHR || isSubAdmin || isSuperAdmin)) {
+        if (!authLoading && canViewProfileApprovals) {
             fetchRequests();
             fetchFormSettings();
             fetchReferences();
         }
-    }, [statusFilter, authLoading, isHR, isSubAdmin, isSuperAdmin]);
+    }, [statusFilter, authLoading, canViewProfileApprovals]);
 
     const handleApprove = async (id: string, selectedFields?: string[]) => {
         if (!selectedRequest) return;
@@ -199,7 +201,7 @@ const UpdateRequestsPage = () => {
 
     if (authLoading) return <div className="flex items-center justify-center h-screen"><Spinner /></div>;
 
-    if (!isHR && !isSubAdmin && !isSuperAdmin) {
+    if (!canViewProfileApprovals) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[60vh] p-4 text-center">
                 <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center mb-4 text-red-500">
