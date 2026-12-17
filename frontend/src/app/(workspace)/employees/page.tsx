@@ -20,6 +20,7 @@ import {
   canViewApplications as hasViewApplicationsPermission,
   canApproveProfileRequests as hasProfileApprovalPermission,
   canVerifyFeature,
+  canManageFeature,
   canUpdateBankDetails,
   canFinalizeSalary
 } from '@/lib/permissions';
@@ -934,7 +935,10 @@ export default function EmployeesPage() {
   useEffect(() => {
     if (!userForPermissions) return;
     setCanViewApplications(hasViewApplicationsPermission(userForPermissions as any));
-    setHasVerifyPermission(canVerifyFeature(userForPermissions as any, 'EMPLOYEES'));
+    setHasVerifyPermission(
+      canVerifyFeature(userForPermissions as any, 'EMPLOYEES') ||
+      canManageFeature(userForPermissions as any, 'EMPLOYEE_APPLICATIONS')
+    );
     setHasBankUpdatePermission(canUpdateBankDetails(userForPermissions as any));
   }, [userForPermissions]);
 
@@ -3552,23 +3556,25 @@ export default function EmployeesPage() {
                     )}
                   </button>
                 )}
-                <button
-                  onClick={() => setActiveTab('requests')}
-                  className={`relative z-10 w-48 px-2 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${
-                    activeTab === 'requests'
-                      ? 'text-white font-bold'
-                      : 'text-text-secondary hover:text-primary'
-                  }`}
-                >
-                  Profile Requests
-                  {pendingProfileRequests.length > 0 && (
-                    <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
-                      activeTab === 'requests' ? 'bg-white/25 text-white' : 'bg-primary text-white'
-                    }`}>
-                      {pendingProfileRequests.length}
-                    </span>
-                  )}
-                </button>
+                {canManageUpdateRequests && (
+                  <button
+                    onClick={() => setActiveTab('requests')}
+                    className={`relative z-10 w-48 px-2 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+                      activeTab === 'requests'
+                        ? 'text-white font-bold'
+                        : 'text-text-secondary hover:text-primary'
+                    }`}
+                  >
+                    Profile Requests
+                    {pendingProfileRequests.length > 0 && (
+                      <span className={`flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                        activeTab === 'requests' ? 'bg-white/25 text-white' : 'bg-primary text-white'
+                      }`}>
+                        {pendingProfileRequests.length}
+                      </span>
+                    )}
+                  </button>
+                )}
               </div>
             ) : (
               <div className="flex items-center rounded-xl border border-border bg-surface px-4 py-2">
@@ -4708,7 +4714,7 @@ export default function EmployeesPage() {
                               {app.createdBy?.name || 'Unknown'}
                             </td>
                             <td className="whitespace-nowrap px-6 py-4 text-right">
-                              {hasManagePermission && (
+                              {(hasManagePermission || canViewApplications) && (
                                 <button
                                   onClick={(e) => { e.stopPropagation(); openEmployeeViewFromApplication(app); }}
                                   className="px-4 py-1.5 rounded-lg bg-indigo-500 text-white text-[10px] font-black uppercase tracking-widest hover:bg-indigo-600 transition-colors shadow-sm shadow-indigo-500/10"

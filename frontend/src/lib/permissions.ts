@@ -117,6 +117,9 @@ export function canViewEmployees(user: User): boolean {
 }
 
 export function canViewApplications(user: User): boolean {
+    if (!user) return false;
+    if (user.role === 'super_admin') return true;
+    if (canViewFeature(user, 'EMPLOYEE_APPLICATIONS')) return true;
     return hasAnyRole(user, ['super_admin', 'sub_admin', 'hr', 'manager']) && canVerifyFeature(user, 'EMPLOYEES');
 }
 
@@ -131,10 +134,11 @@ export function canCreateEmployee(user: User): boolean {
     return hasAnyRole(user, ['super_admin', 'sub_admin', 'hr', 'manager', 'employee']) && canManageFeature(user, 'EMPLOYEES');
 }
 
-/** Create or edit employee applications — EMPLOYEES:write OR EMPLOYEES:verify. */
+/** Create or edit employee applications — EMPLOYEE_APPLICATIONS:write, EMPLOYEES:write, or EMPLOYEES:verify. */
 export function canCreateApplication(user: User): boolean {
     if (!user) return false;
     if (user.role === 'super_admin') return true;
+    if (canManageFeature(user, 'EMPLOYEE_APPLICATIONS')) return true;
     if (!hasAnyRole(user, ['sub_admin', 'hr', 'hod', 'manager'])) return false;
     return canManageFeature(user, 'EMPLOYEES') || canVerifyFeature(user, 'EMPLOYEES');
 }

@@ -126,8 +126,25 @@ router.get('/', applyScopeFilter, getApplications);
 // Get single application
 router.get('/:id', getApplication);
 
-// Verify application (HR/Manager) - Stage 2: Create Employee
-router.put('/:id/verify', authorize('super_admin', 'sub_admin', 'hr', 'manager'), require('./controllers/employeeApplicationController').verifyApplication);
+const authorizeApplicationVerify = (req, res, next) => {
+  const role = req.user?.role;
+  const features = Array.isArray(req.user?.featureControl) ? req.user.featureControl : [];
+  if (
+    ['super_admin', 'sub_admin', 'hr', 'manager'].includes(role) ||
+    features.includes('EMPLOYEE_APPLICATIONS:write') ||
+    features.includes('EMPLOYEE_APPLICATIONS') ||
+    features.includes('EMPLOYEES:verify')
+  ) {
+    return next();
+  }
+  return res.status(403).json({
+    success: false,
+    message: 'User role is not authorized to verify applications',
+  });
+};
+
+// Verify application (HR/Manager or users with EMPLOYEE_APPLICATIONS:write / EMPLOYEES:verify) - Stage 2: Create Employee
+router.put('/:id/verify', authorizeApplicationVerify, require('./controllers/employeeApplicationController').verifyApplication);
 
 // Approve salary (Superadmin) - Stage 3: Finalize Salary
 router.put('/:id/approve-salary', authorize('super_admin'), require('./controllers/employeeApplicationController').approveSalary);
