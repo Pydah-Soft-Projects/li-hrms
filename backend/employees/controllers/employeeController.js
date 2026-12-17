@@ -1300,6 +1300,40 @@ exports.updateEmployee = async (req, res) => {
         employeeData.is_active === 1 ||
         employeeData.is_active === '1'
       );
+
+      // Guard against deactivating an employee who has a pending resignation or an approved resignation with future LWD
+      if (targetIsActive === false && existingEmployee.is_active !== false) {
+        const ResignationRequest = require('../../resignations/model/ResignationRequest');
+        const activeResignation = await ResignationRequest.findOne({
+          employeeId: existingEmployee._id,
+          status: { $in: ['pending', 'approved'] },
+          requestType: 'resignation',
+        })
+          .sort({ createdAt: -1 })
+          .select('status leftDate')
+          .lean();
+
+        if (activeResignation) {
+          const lwdStr = activeResignation.leftDate
+            ? new Date(activeResignation.leftDate).toISOString().split('T')[0]
+            : null;
+          if (activeResignation.status === 'pending') {
+            return res.status(400).json({
+              success: false,
+              message: `Cannot deactivate employee while a resignation request is pending approval${lwdStr ? ` (LWD: ${lwdStr})` : ''}. Complete or reject the resignation request instead.`,
+            });
+          }
+          const startOfToday = new Date();
+          startOfToday.setUTCHours(0, 0, 0, 0);
+          if (activeResignation.leftDate && new Date(activeResignation.leftDate) >= startOfToday) {
+            return res.status(400).json({
+              success: false,
+              message: `Cannot deactivate employee before their Last Working Day (${lwdStr}). They will be deactivated automatically after LWD.`,
+            });
+          }
+        }
+      }
+
       employeeData.is_active = targetIsActive;
     }
 

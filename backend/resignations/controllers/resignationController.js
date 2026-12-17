@@ -609,12 +609,18 @@ exports.approveResignationRequest = async (req, res) => {
         emp.leftDate = resignation.leftDate;
         emp.leftReason = resignation.remarks || (resignation.requestType === 'termination' ? 'Terminated' : (resignation.requestType === 'obsconded' || resignation.requestType === 'absconded') ? 'Obsconded' : null);
         
-        // If termination, deactivate immediately
+        // If termination/absconded, deactivate immediately; for resignation, keep active until LWD passes
         if (resignation.requestType === 'termination' || resignation.requestType === 'obsconded' || resignation.requestType === 'absconded') {
           if (resignation.requestType === 'obsconded' || resignation.requestType === 'absconded') {
             emp.status = 'absconding';
           }
           emp.is_active = false;
+        } else if (resignation.leftDate) {
+          const startOfToday = new Date();
+          startOfToday.setUTCHours(0, 0, 0, 0);
+          if (new Date(resignation.leftDate) >= startOfToday) {
+            emp.is_active = true;
+          }
         }
 
         const closedBy = resignation.requestType === 'termination' ? 'termination' : (resignation.requestType === 'obsconded' || resignation.requestType === 'absconded') ? 'obsconded' : 'resignation';

@@ -4943,6 +4943,9 @@ export default function EmployeesPage() {
                           <th className="px-6 py-4 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                             Phone
                           </th>
+                          <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
+                            Status
+                          </th>
                           {renderSortableHeader('Profile', 'profile')}
                           <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
                             Actions
@@ -4952,7 +4955,7 @@ export default function EmployeesPage() {
                       <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
                         {sortedEmployees.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="px-6 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                            <td colSpan={8} className="px-6 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                               No employees found matching your criteria
                             </td>
                           </tr>
@@ -5001,6 +5004,24 @@ export default function EmployeesPage() {
                               </td>
                               <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
                                 {employee.phone_number || '-'}
+                              </td>
+                              <td className="whitespace-nowrap px-3 py-2">
+                                <div className="flex flex-col gap-1">
+                                  <span
+                                    className={`inline-flex w-fit items-center gap-1 rounded-lg px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ${
+                                      employee.is_active !== false
+                                        ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'
+                                        : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    {employee.is_active !== false ? 'Active' : 'Inactive'}
+                                  </span>
+                                  {employee.leftDate && (
+                                    <span className="inline-flex w-fit items-center gap-1 rounded-lg bg-amber-100 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
+                                      Left: {new Date(employee.leftDate).toLocaleDateString()}
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-3 py-2">
                                 {(() => {
