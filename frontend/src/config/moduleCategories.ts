@@ -15,6 +15,7 @@ export const MODULE_CATEGORIES = [
         modules: [
             { code: 'EMPLOYEES', label: 'Employees', href: '/employees', verifiable: true, bankable: true, editable: true, profileApprover: true, secondSalaryEditable: true },
             { code: 'EMPLOYEE_APPLICATIONS', label: 'Applications', href: '/employees' },
+            { code: 'PROFILE_REQUESTS', label: 'Profile Requests', href: '/employees' },
             { code: 'PROMOTIONS', label: 'Promotions', href: '/promotions-transfers' },
             { code: 'TRANSFERS', label: 'Transfers', href: '/promotions-transfers' },
             { code: 'RESIGNATION', label: 'Resignations', href: '/resignations' },
@@ -126,7 +127,7 @@ const MODULE_CODE_ALIASES: Record<string, string[]> = {
     TRANSFERS: ['PROMOTIONS_TRANSFERS'],
     // Combined Resignations sidebar link: visible if user has Resignation, Termination, or Abscond access
     RESIGNATION: ['TERMINATION', 'ABSCOND'],
-    EMPLOYEES: ['EMPLOYEE_APPLICATIONS'],
+    EMPLOYEES: ['EMPLOYEE_APPLICATIONS', 'PROFILE_REQUESTS'],
 };
 
 function moduleCodesToCheck(moduleCode: string): string[] {

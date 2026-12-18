@@ -19,6 +19,7 @@ import {
   canEditSecondSalary,
   canViewApplications as hasViewApplicationsPermission,
   canApproveProfileRequests as hasProfileApprovalPermission,
+  canViewProfileRequests as hasViewProfileRequestsPermission,
   canVerifyFeature,
   canManageFeature,
   canUpdateBankDetails,
@@ -494,6 +495,11 @@ export default function EmployeesPage() {
   const canManageUpdateRequests = useMemo(() => {
     const user = auth.getUser() || currentUser;
     return hasProfileApprovalPermission(user as any);
+  }, [currentUser]);
+
+  const canAccessProfileRequestsTab = useMemo(() => {
+    const user = auth.getUser() || currentUser;
+    return hasViewProfileRequestsPermission(user as any);
   }, [currentUser]);
 
   const pendingUpdateForViewing = useMemo(() => {
@@ -994,13 +1000,13 @@ export default function EmployeesPage() {
       }
       loadApplications();
     } else if (activeTab === 'requests') {
-      if (!canViewApplications && !canManageUpdateRequests && userRole) {
+      if (!canAccessProfileRequestsTab && userRole) {
         setActiveTab('employees');
         return;
       }
       loadUpdateRequests();
     }
-  }, [activeTab, canViewApplications, canManageUpdateRequests, userRole, selectedDivisionFilter, selectedDepartmentFilter, selectedDesignationFilter, selectedEmployeeGroupFilter, applicationSearchTerm]);
+  }, [activeTab, canViewApplications, canAccessProfileRequestsTab, userRole, selectedDivisionFilter, selectedDepartmentFilter, selectedDesignationFilter, selectedEmployeeGroupFilter, applicationSearchTerm]);
 
   useEffect(() => {
     setFilteredDesignations(designations);
@@ -3514,7 +3520,7 @@ export default function EmployeesPage() {
           </div>
 
           <div className="flex items-center gap-3">
-            {(canViewApplications || canManageUpdateRequests) ? (
+            {(canViewApplications || canAccessProfileRequestsTab) ? (
               <div className="relative flex h-10 items-center rounded-xl border border-border bg-surface p-1 shadow-xs">
                 <div
                   className={`absolute h-8 rounded-lg bg-primary shadow-md transition-all duration-300 ease-in-out ${
@@ -3556,7 +3562,7 @@ export default function EmployeesPage() {
                     )}
                   </button>
                 )}
-                {canManageUpdateRequests && (
+                {canAccessProfileRequestsTab && (
                   <button
                     onClick={() => setActiveTab('requests')}
                     className={`relative z-10 w-48 px-2 py-1.5 text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 ${
@@ -4944,71 +4950,142 @@ export default function EmployeesPage() {
             </div>
 
             <div className="space-y-4">
-              {selectedProfileHistoryEmployee.requests.map((req, idx) => (
-                <div key={req.key} className="rounded-2xl border border-border-base bg-bg-surface/40 p-4 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[10px] font-black uppercase tracking-widest text-text-secondary">
-                      Request #{idx + 1} • {new Date(req.requestedAt).toLocaleDateString()}
-                    </p>
-                    {req.requestObject && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedUpdateRequest(req.requestObject!);
-                          setUpdateRequestRejectComments('');
-                        }}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-100 transition-colors dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                        {canManageUpdateRequests && req.pendingFields.length > 0 ? 'Review & Approve' : 'View Comparison'}
-                      </button>
+              {selectedProfileHistoryEmployee.requests.map((req, idx) => {
+                const reqObj = req.requestObject;
+                const empData = ((reqObj?.employeeId || (reqObj as any)?.employee_id) || {}) as Record<string, any>;
+                const formatChangeVal = (val: any, fieldKey: string): string => {
+                  if (val === null || val === undefined || val === '') return '—';
+                  const lk = fieldKey.toLowerCase();
+                  if (lk === 'division_id' || lk === 'divisionid' || lk === 'division') {
+                    const id = typeof val === 'object' ? (val._id || val.id) : val;
+                    return divisions.find((d) => d._id === id)?.name || (typeof val === 'object' ? val.name : String(val));
+                  }
+                  if (lk === 'department_id' || lk === 'departmentid' || lk === 'department') {
+                    const id = typeof val === 'object' ? (val._id || val.id) : val;
+                    return departments.find((d) => d._id === id)?.name || (typeof val === 'object' ? val.name : String(val));
+                  }
+                  if (lk === 'designation_id' || lk === 'designationid' || lk === 'designation') {
+                    const id = typeof val === 'object' ? (val._id || val.id) : val;
+                    return designations.find((d) => d._id === id)?.name || (typeof val === 'object' ? val.name : String(val));
+                  }
+                  if (lk === 'employee_group_id' || lk === 'employee_group' || lk === 'employeegroupid' || lk === 'employeegroup') {
+                    const id = typeof val === 'object' ? (val._id || val.id) : val;
+                    return employeeGroups.find((g) => g._id === id)?.name || (typeof val === 'object' ? val.name : String(val));
+                  }
+                  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+                  if (val instanceof Date) return val.toLocaleDateString('en-GB');
+                  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) {
+                    const d = new Date(val);
+                    if (!Number.isNaN(d.getTime())) return d.toLocaleDateString('en-GB');
+                  }
+                  if (Array.isArray(val)) return val.length > 0 ? `${val.length} item(s)` : '—';
+                  if (typeof val === 'object') return val.name || val.label || JSON.stringify(val);
+                  return String(val);
+                };
+
+                const fieldRows: Array<{ field: string; status: 'pending' | 'approved' | 'rejected' }> = [
+                  ...req.pendingFields.map((field) => ({ field, status: 'pending' as const })),
+                  ...req.approvedFields.map((field) => ({ field, status: 'approved' as const })),
+                  ...req.rejectedFields.map((field) => ({ field, status: 'rejected' as const })),
+                ];
+
+                const overallStatus =
+                  req.pendingFields.length > 0 && (req.approvedFields.length > 0 || req.rejectedFields.length > 0)
+                    ? 'Partially Processed'
+                    : req.pendingFields.length > 0
+                      ? 'Pending'
+                      : req.approvedFields.length > 0 && req.rejectedFields.length > 0
+                        ? 'Partially Approved'
+                        : req.approvedFields.length > 0
+                          ? 'Approved'
+                          : req.rejectedFields.length > 0
+                            ? 'Rejected'
+                            : (reqObj?.status ? reqObj.status.toUpperCase() : 'Pending');
+
+                const overallStatusCls =
+                  overallStatus === 'Approved'
+                    ? 'border-status-positive/30 bg-status-positive/10 text-status-positive'
+                    : overallStatus === 'Rejected'
+                      ? 'border-status-negative/30 bg-status-negative/10 text-status-negative'
+                      : overallStatus === 'Pending'
+                        ? 'border-status-warning/30 bg-status-warning/10 text-status-warning'
+                        : 'border-indigo-300 bg-indigo-50 text-indigo-700 dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-300';
+
+                return (
+                  <div key={req.key} className="rounded-2xl border border-border-base bg-bg-surface/40 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-[10px] font-black uppercase tracking-widest text-text-secondary">
+                          Request #{idx + 1} • {new Date(req.requestedAt).toLocaleDateString()}
+                        </p>
+                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider ${overallStatusCls}`}>
+                          {overallStatus}
+                        </span>
+                      </div>
+                      {reqObj && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedUpdateRequest(reqObj);
+                            setUpdateRequestRejectComments('');
+                          }}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-600 hover:bg-indigo-100 transition-colors dark:border-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          {canManageUpdateRequests && req.pendingFields.length > 0 ? 'Review & Approve' : 'View Comparison'}
+                        </button>
+                      )}
+                    </div>
+
+                    {fieldRows.length > 0 && (
+                      <div className="space-y-2">
+                        {fieldRows.map(({ field, status }) => {
+                          const hasSnapshot = Object.prototype.hasOwnProperty.call(reqObj?.previousValues || {}, field);
+                          const rawOld = hasSnapshot
+                            ? reqObj?.previousValues?.[field]
+                            : empData?.[field] ?? empData?.dynamicFields?.[field];
+                          const rawNew = reqObj?.requestedChanges?.[field];
+                          const fromText = formatChangeVal(rawOld, field);
+                          const toText = formatChangeVal(rawNew, field);
+                          const statusBadgeCls =
+                            status === 'approved'
+                              ? 'border-status-positive/25 bg-status-positive/10 text-status-positive'
+                              : status === 'rejected'
+                                ? 'border-status-negative/25 bg-status-negative/10 text-status-negative'
+                                : 'border-status-warning/25 bg-status-warning/10 text-status-warning';
+
+                          return (
+                            <div key={`${field}-${status}`} className="rounded-xl border border-border-base bg-bg-base/60 p-3">
+                              <div className="mb-2 flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-text-primary">
+                                  {getFieldLabel(field, formSettings)}
+                                </span>
+                                <span className={`inline-flex rounded-md border px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${statusBadgeCls}`}>
+                                  {status}
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                                <div className="rounded-lg border border-border-base/70 bg-bg-surface/40 px-2.5 py-1.5">
+                                  <p className="text-[9px] font-black uppercase tracking-widest text-text-secondary">From</p>
+                                  <p className="mt-0.5 text-xs font-medium text-text-secondary break-words">{fromText}</p>
+                                </div>
+                                <div className="rounded-lg border border-indigo-200/70 bg-indigo-50/40 px-2.5 py-1.5 dark:border-indigo-900/40 dark:bg-indigo-950/20">
+                                  <p className="text-[9px] font-black uppercase tracking-widest text-indigo-600 dark:text-indigo-400">To</p>
+                                  <p className="mt-0.5 text-xs font-semibold text-text-primary break-words">{toText}</p>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {req.comments && (
+                      <p className="text-xs text-text-secondary rounded-lg border border-border-base bg-bg-base/50 p-2.5">{req.comments}</p>
                     )}
                   </div>
-
-                  {req.pendingFields.length > 0 && (
-                    <div>
-                      <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-secondary">Requested (Pending)</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {req.pendingFields.map((field) => (
-                          <span key={field} className="inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold border border-status-warning/20 bg-status-warning/10 text-status-warning">
-                            {getFieldLabel(field, formSettings)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {req.approvedFields.length > 0 && (
-                    <div>
-                      <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-secondary">Approved</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {req.approvedFields.map((field) => (
-                          <span key={field} className="inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold border border-status-positive/20 bg-status-positive/10 text-status-positive">
-                            {getFieldLabel(field, formSettings)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {req.rejectedFields.length > 0 && (
-                    <div>
-                      <p className="mb-1 text-[10px] font-black uppercase tracking-widest text-text-secondary">Rejected</p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {req.rejectedFields.map((field) => (
-                          <span key={field} className="inline-flex rounded-md px-2 py-0.5 text-[10px] font-bold border border-status-negative/20 bg-status-negative/10 text-status-negative">
-                            {getFieldLabel(field, formSettings)}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {req.comments && (
-                    <p className="text-xs text-text-secondary rounded-lg border border-border-base bg-bg-base/50 p-2.5">{req.comments}</p>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

@@ -803,6 +803,12 @@ export function canApproveProfileRequests(user: User | null | undefined): boolea
     return user.featureControl.includes('EMPLOYEES:profile_approval');
 }
 
+export function canViewProfileRequests(user: User | null | undefined): boolean {
+    if (!user) return false;
+    if (user.role === 'super_admin') return true;
+    return canApproveProfileRequests(user) || canViewFeature(user, 'PROFILE_REQUESTS');
+}
+
 const PROFILE_FIELD_ALIASES: Record<string, string[]> = {
     phone: ['phone_number', 'contact_number'],
     phone_number: ['phone', 'contact_number'],
