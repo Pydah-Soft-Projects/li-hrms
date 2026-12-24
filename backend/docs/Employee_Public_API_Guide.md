@@ -15,8 +15,9 @@ You will be provided with a unique API key. This key must be included in the hea
 
 ## Endpoint Details
 
-**URL:** `https://<YOUR-LIVE-DOMAIN-HERE>/api/employees/public`  
-*(Please replace `<YOUR-LIVE-DOMAIN-HERE>` with the actual provided production URL)*
+**Employees URL:** `https://<YOUR-LIVE-DOMAIN-HERE>/api/employees/public`  
+**Shifts, Groups & Biometrics URL:** `https://<YOUR-LIVE-DOMAIN-HERE>/api/shifts/public`  
+*(Please replace `<YOUR-LIVE-DOMAIN-HERE>` with the actual provided production URL. Both endpoints support optional `?date=YYYY-MM-DD`, `?emp_no=EMP001`, and `?includeInactive=true` query parameters.)*
 
 **Method:** `GET`
 

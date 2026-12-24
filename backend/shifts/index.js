@@ -6,6 +6,11 @@ const confusedShiftController = require('./controllers/confusedShiftController')
 const preScheduledShiftController = require('./controllers/preScheduledShiftController');
 const shiftSyncController = require('./controllers/shiftSyncController');
 const { protect, authorize } = require('../authentication/middleware/authMiddleware');
+const { apiKeyAuth } = require('../middleware/apiKeyAuth');
+const shiftPublicController = require('./controllers/shiftPublicController');
+
+// Public endpoints via API Key
+router.get('/public', apiKeyAuth, shiftPublicController.getPublicShifts);
 
 // All routes are protected
 router.use(protect);

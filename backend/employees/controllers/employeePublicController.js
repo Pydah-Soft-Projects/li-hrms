@@ -2,6 +2,12 @@ const Employee = require('../model/Employee');
 require('../../departments/model/Department');
 require('../../departments/model/Designation');
 require('../../departments/model/Division');
+require('../model/EmployeeGroup');
+const {
+  normalizePublicDate,
+  buildDailyBiometricMap,
+  buildEmployeeShiftMap,
+} = require('../../shared/services/publicApiDataService');
 
 /**
  * @desc    Get employees for external consumers via API Key authentication
@@ -14,11 +20,16 @@ exports.getPublicEmployees = async (req, res) => {
       ? req.apiClient.allowedFields
       : ['emp_no', 'employee_name', 'status'];
 
+    const dateStr = normalizePublicDate(req.query.date);
+
     const query = {};
     if (req.query.includeInactive !== 'true') {
       const now = new Date();
       query.is_active = { $ne: false };
       query.$or = [{ leftDate: null }, { leftDate: { $gt: now } }];
+    }
+    if (req.query.emp_no || req.query.empNo) {
+      query.emp_no = String(req.query.emp_no || req.query.empNo).trim().toUpperCase();
     }
 
     // Determine which MongoDB fields to select based on allowed configuration
@@ -34,22 +45,36 @@ exports.getPublicEmployees = async (req, res) => {
     const needsDivision = allowed.some((f) => ['division', 'division_name', 'divisionName', 'division_id'].includes(f));
     const needsDepartment = allowed.some((f) => ['department', 'department_name', 'departmentName', 'department_id', 'dept'].includes(f));
     const needsDesignation = allowed.some((f) => ['designation', 'designation_name', 'designationName', 'designation_id'].includes(f));
+    const needsGroup = allowed.some((f) => ['employee_group', 'employeeGroup', 'group', 'group_name', 'groupName', 'employee_group_id'].includes(f));
+    const needsShifts = allowed.some((f) => ['shifts', 'shift', 'shift_schedule', 'weekdayShiftSchedule'].includes(f));
+    const needsInTime = allowed.some((f) => ['in_time', 'inTime', 'biometrics', 'biometric'].includes(f));
+    const needsOutTime = allowed.some((f) => ['out_time', 'outTime', 'biometrics', 'biometric'].includes(f));
 
     if (needsDivision) selectFields.push('division_id');
     if (needsDepartment) selectFields.push('department_id');
     if (needsDesignation) selectFields.push('designation_id');
+    if (needsGroup) selectFields.push('employee_group_id');
+    if (needsShifts) selectFields.push('weekdayShiftSchedule');
 
     let dbQuery = Employee.find(query).select(selectFields.join(' '));
 
     if (needsDivision) dbQuery = dbQuery.populate('division_id', 'name');
     if (needsDepartment) dbQuery = dbQuery.populate('department_id', 'name');
     if (needsDesignation) dbQuery = dbQuery.populate('designation_id', 'name');
+    if (needsGroup) dbQuery = dbQuery.populate('employee_group_id', 'name code');
 
     const employees = await dbQuery.lean();
+    const empNos = employees.map((e) => String(e.emp_no).toUpperCase());
+
+    const [biometricMap, shiftMap] = await Promise.all([
+      needsInTime || needsOutTime ? buildDailyBiometricMap(empNos, dateStr) : Promise.resolve(new Map()),
+      needsShifts ? buildEmployeeShiftMap(employees, dateStr) : Promise.resolve(new Map()),
+    ]);
 
     const now = new Date();
     const formatted = employees.map((emp) => {
       const item = { _id: emp._id };
+      const empNoUpper = String(emp.emp_no).toUpperCase();
       const isActive = emp.is_active !== false && (!emp.leftDate || new Date(emp.leftDate) > now);
 
       if (allowed.some((f) => ['emp_no', 'empNo', 'employee_id'].includes(f))) {
@@ -88,6 +113,33 @@ exports.getPublicEmployees = async (req, res) => {
         item.designation_name = desigName;
         item.designationName = desigName;
       }
+      if (needsGroup) {
+        const groupName = emp.employee_group_id?.name || null;
+        const groupCode = emp.employee_group_id?.code || null;
+        item.employee_group = groupName;
+        item.employee_group_name = groupName;
+        item.group = groupName;
+        item.group_name = groupName;
+        item.group_code = groupCode;
+      }
+      if (needsShifts) {
+        const shiftInfo = shiftMap.get(empNoUpper);
+        item.shifts = shiftInfo || { date: dateStr, assignedShift: null, weekdaySchedule: [] };
+      }
+      if (needsInTime || needsOutTime) {
+        const bio = biometricMap.get(empNoUpper);
+        item.attendanceDate = dateStr;
+        if (needsInTime) {
+          item.in_time = bio?.inTime || null;
+          item.inTime = bio?.inTime || null;
+        }
+        if (needsOutTime) {
+          item.out_time = bio?.outTime || null;
+          item.outTime = bio?.outTime || null;
+        }
+        item.attendanceStatus = bio?.attendanceStatus || null;
+        item.biometricShifts = bio?.shifts || [];
+      }
       if (allowed.includes('gender')) {
         item.gender = emp.gender || null;
       }
@@ -109,6 +161,7 @@ exports.getPublicEmployees = async (req, res) => {
 
     res.status(200).json({
       success: true,
+      date: dateStr,
       count: formatted.length,
       allowedFields: allowed,
       data: formatted,
