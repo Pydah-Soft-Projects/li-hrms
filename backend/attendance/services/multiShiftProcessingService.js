@@ -15,7 +15,7 @@ const OD = require('../../leaves/model/OD');
 const {
   autoCreateEdgePermissionsForAttendance,
 } = require('../../permissions/services/autoEdgePermissionCreationService');
-const { resolveShiftPresence, shiftHasHalfSegments } = require('./shiftPresenceResolutionService');
+const { resolveShiftPresence, shiftHasHalfSegments, getEffectivePresenceThresholds } = require('./shiftPresenceResolutionService');
 const { resolveGraceFromSettings } = require('./shiftSegmentAttendanceService');
 const { getShiftSegmentAssignment } = require('../../shifts/services/shiftHalfSegmentService');
 const { resolveEffectiveShiftDoc } = require('../../shared/utils/divisionShiftSegments');
@@ -699,10 +699,13 @@ async function processMultiShiftAttendance(employeeNumber, date, rawLogs, genera
                                 let segStatus = 'PRESENT';
                                 let segPayable = basePayablePerShift(split.assignedShift);
                                 const statusRatio = expectedH > 0 ? effectiveWorking / expectedH : 1;
-                                if (statusRatio >= 0.9) {
+                                const ptSeg = await getEffectivePresenceThresholds();
+                                const segPresentFrac = ptSeg.enabled ? ptSeg.presentMinPercentage / 100 : 0.9;
+                                const segHalfFrac = ptSeg.enabled ? ptSeg.halfDayMinPercentage / 100 : 0.40;
+                                if (statusRatio >= segPresentFrac) {
                                     segStatus = 'PRESENT';
                                     segPayable = basePayablePerShift(split.assignedShift);
-                                } else if (statusRatio >= 0.40 || effectiveWorking >= 3.75 - 1e-6) {
+                                } else if (statusRatio >= segHalfFrac || (!ptSeg.enabled && effectiveWorking >= 3.75 - 1e-6)) {
                                     segStatus = 'HALF_DAY';
                                     segPayable = basePayablePerShift(split.assignedShift) * 0.5;
                                 } else {
@@ -853,10 +856,13 @@ async function processMultiShiftAttendance(employeeNumber, date, rawLogs, genera
                                     
                                     // Re-check status with OD
                                     const er = pSplitShift.expectedHours > 0 ? pSplitShift.workingHours / pSplitShift.expectedHours : 1;
-                                    if (er >= 0.9) {
+                                    const ptOd = await getEffectivePresenceThresholds();
+                                    const odPresentFrac = ptOd.enabled ? ptOd.presentMinPercentage / 100 : 0.9;
+                                    const odHalfFrac = ptOd.enabled ? ptOd.halfDayMinPercentage / 100 : 0.40;
+                                    if (er >= odPresentFrac) {
                                         pSplitShift.status = 'PRESENT';
                                         pSplitShift.payableShift = pSplitShift.basePayable;
-                                    } else if (er >= 0.40 || pSplitShift.workingHours >= 3.75 - 1e-6) {
+                                    } else if (er >= odHalfFrac || (!ptOd.enabled && pSplitShift.workingHours >= 3.75 - 1e-6)) {
                                         pSplitShift.status = 'HALF_DAY';
                                         pSplitShift.payableShift = pSplitShift.basePayable * 0.5;
                                         pSplitShift.earlyOutMinutes = 0; pSplitShift.isEarlyOut = false;
@@ -1116,10 +1122,13 @@ async function processMultiShiftAttendance(employeeNumber, date, rawLogs, genera
                 pShift.expectedHours = expectedDuration;
                 pShift.basePayable = 1;
                 if (nextOut) {
-                    if (pShift.workingHours >= expectedDuration * 0.75) {
+                    const ptUnassigned = await getEffectivePresenceThresholds();
+                    const unassignedPresentFrac = ptUnassigned.enabled ? ptUnassigned.presentMinPercentage / 100 : 0.75;
+                    const unassignedHalfFrac = ptUnassigned.enabled ? ptUnassigned.halfDayMinPercentage / 100 : 0.4;
+                    if (pShift.workingHours >= expectedDuration * unassignedPresentFrac) {
                         pShift.status = 'PRESENT';
                         pShift.payableShift = 1;
-                    } else if (pShift.workingHours >= expectedDuration * 0.4) {
+                    } else if (pShift.workingHours >= expectedDuration * unassignedHalfFrac) {
                         pShift.status = 'HALF_DAY';
                         pShift.payableShift = 0.5;
                     } else {
@@ -1221,10 +1230,15 @@ async function processMultiShiftAttendance(employeeNumber, date, rawLogs, genera
 
         let status = 'ABSENT';
 
+        const ptDaily = await getEffectivePresenceThresholds();
         if (processedShifts.length > 0) {
             if (hasPresentShift || totalPayableShifts >= 0.95) {
                 status = 'PRESENT';
-            } else if (totalPayableShifts >= 0.45 || processedShifts.some(s => s.status === 'HALF_DAY') || (totals.totalWorkingHours >= 3.75 - 1e-6)) {
+            } else if (
+                totalPayableShifts >= 0.45 ||
+                processedShifts.some(s => s.status === 'HALF_DAY') ||
+                (!ptDaily.enabled && totals.totalWorkingHours >= 3.75 - 1e-6)
+            ) {
                 status = 'HALF_DAY';
             } else {
                 const hasIncomplete = processedShifts.some(s => s.status === 'incomplete' || !s.outTime);

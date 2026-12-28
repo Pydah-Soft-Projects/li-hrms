@@ -17,6 +17,7 @@ import {
   Percent,
   Receipt,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
   Zap,
   AlertTriangle,
@@ -28,6 +29,7 @@ import LeavePolicySettings from '@/components/settings/LeavePolicySettings';
 import LoanSettings from '@/components/settings/LoanSettings';
 import PayrollSettings from '@/components/settings/PayrollSettings';
 import AttendanceSettings from '@/components/settings/AttendanceSettings';
+import AttendanceThresholdSettings from '@/components/settings/AttendanceThresholdSettings';
 import OTSettings from '@/components/settings/OTSettings';
 import PermissionsSettings from '@/components/settings/PermissionsSettings';
 import CommunicationSettings from '@/components/settings/CommunicationSettings';
@@ -56,6 +58,7 @@ export type SettingsTabType =
   | 'promotions_transfers'
   | 'shift'
   | 'attendance'
+  | 'attendance_thresholds'
   | 'attendance_deductions'
   | 'payroll'
   | 'loan'
@@ -81,6 +84,7 @@ const VALID_TABS: SettingsTabType[] = [
   'promotions_transfers',
   'shift',
   'attendance',
+  'attendance_thresholds',
   'attendance_deductions',
   'payroll',
   'loan',
@@ -109,6 +113,7 @@ const MENU_ITEMS = [
   { id: 'complaints', label: 'Complaints Settings', icon: AlertTriangle, color: 'text-rose-500', group: 'Human Resources' },
   { id: 'shift', label: 'Shift Schedules', icon: Clock, color: 'text-amber-500', group: 'Operations' },
   { id: 'attendance', label: 'Attendance Sync', icon: Zap, color: 'text-yellow-500', group: 'Operations' },
+  { id: 'attendance_thresholds', label: 'Attendance Thresholds', icon: SlidersHorizontal, color: 'text-emerald-500', group: 'Operations' },
   { id: 'attendance_deductions', label: 'Deduction Rules', icon: AlertTriangle, color: 'text-rose-500', group: 'Operations' },
   { id: 'ot', label: 'Overtime (OT)', icon: Percent, color: 'text-rose-500', group: 'Operations' },
   { id: 'payroll', label: 'Payroll & Cycle', icon: Receipt, color: 'text-cyan-500', group: 'Finance' },
@@ -184,6 +189,8 @@ export default function SettingsHubClient() {
         return <ShiftSettings />;
       case 'attendance':
         return <AttendanceSettings />;
+      case 'attendance_thresholds':
+        return <AttendanceThresholdSettings />;
       case 'attendance_deductions':
         return <AttendanceDeductionsSettings />;
       case 'payroll':

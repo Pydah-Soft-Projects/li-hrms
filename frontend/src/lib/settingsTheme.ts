@@ -25,6 +25,7 @@ const THEMES: Record<SettingsThemeKey, SettingsThemeTokens> = {
   promotions_transfers: { border: 'rgb(139 92 246 / 0.38)', soft: 'rgb(139 92 246 / 0.09)', ink: 'rgb(91 33 182)', accent: 'rgb(139 92 246)' },
   shift: { border: 'rgb(245 158 11 / 0.4)', soft: 'rgb(245 158 11 / 0.1)', ink: 'rgb(180 83 9)', accent: 'rgb(245 158 11)' },
   attendance: { border: 'rgb(234 179 8 / 0.42)', soft: 'rgb(234 179 8 / 0.11)', ink: 'rgb(161 98 7)', accent: 'rgb(234 179 8)' },
+  attendance_thresholds: { border: 'rgb(16 185 129 / 0.38)', soft: 'rgb(16 185 129 / 0.09)', ink: 'rgb(4 120 87)', accent: 'rgb(16 185 129)' },
   attendance_deductions: { border: 'rgb(244 63 94 / 0.38)', soft: 'rgb(244 63 94 / 0.09)', ink: 'rgb(190 18 60)', accent: 'rgb(244 63 94)' },
   ot: { border: 'rgb(244 63 94 / 0.38)', soft: 'rgb(244 63 94 / 0.09)', ink: 'rgb(190 18 60)', accent: 'rgb(244 63 94)' },
   payroll: { border: 'rgb(6 182 212 / 0.38)', soft: 'rgb(6 182 212 / 0.09)', ink: 'rgb(14 116 144)', accent: 'rgb(6 182 212)' },

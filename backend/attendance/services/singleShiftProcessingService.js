@@ -32,7 +32,7 @@ const {
 const {
   autoCreateEdgePermissionsForAttendance,
 } = require('../../permissions/services/autoEdgePermissionCreationService');
-const { resolveShiftPresence } = require('./shiftPresenceResolutionService');
+const { resolveShiftPresence, getEffectivePresenceThresholds } = require('./shiftPresenceResolutionService');
 const { resolveGraceFromSettings } = require('./shiftSegmentAttendanceService');
 const { extractISTComponents, createISTDate } = require('../../shared/utils/dateUtils');
 
@@ -740,9 +740,13 @@ async function processSingleShiftAttendance(employeeNumber, date, rawLogs, gener
     let status = pShift.status === 'PRESENT' || totalPayableShifts >= 1 ? 'PRESENT'
       : pShift.status === 'HALF_DAY' ? 'HALF_DAY' : 'ABSENT';
 
-    // Half-day safety rule: if workingHours >= 3.75 hours (4.0h - 15m grace), grant HALF_DAY status and 0.5 payable
+    // Half-day safety rule (legacy mode only): if workingHours >= 3.75 hours (4.0h - 15m grace), grant HALF_DAY status and 0.5 payable
+    const pt = await getEffectivePresenceThresholds();
     const halfDayMinWithGrace = 3.75;
-    if (status === 'ABSENT' && ((pShift.workingHours || 0) >= halfDayMinWithGrace - 1e-6 || totalPayableShifts >= 0.45)) {
+    if (
+      status === 'ABSENT' &&
+      ((!pt.enabled && (pShift.workingHours || 0) >= halfDayMinWithGrace - 1e-6) || totalPayableShifts >= 0.45)
+    ) {
       status = 'HALF_DAY';
       pShift.status = 'HALF_DAY';
       pShift.payableShift = Math.max(pShift.payableShift || 0, 0.5 * basePayable);

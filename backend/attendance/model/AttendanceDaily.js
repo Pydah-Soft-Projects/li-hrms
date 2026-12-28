@@ -698,12 +698,15 @@ attendanceDailySchema.pre('save', async function () {
       // Do not gate on punch/expected ratio: multi-shift days sum expected hours per row, which
       // understates ratio even when both shift halves were worked and payable totals 1.
       const { resolveDailyStatusFromShiftTotals } = require('../utils/dailyStatusFromShifts');
+      const { getEffectivePresenceThresholds } = require('../services/shiftPresenceResolutionService');
+      const pt = await getEffectivePresenceThresholds();
       this.status = resolveDailyStatusFromShiftTotals({
         hasPresentShift,
         totalPayableWithOD,
         odPayableContribution,
         hasPunches,
         totalWorkingHours: this.totalWorkingHours,
+        useLegacyHalfDayHoursFloor: !pt.enabled,
       });
 
       // If status resolved to HALF_DAY from working hours / punches, ensure payableShifts is at least 0.5
