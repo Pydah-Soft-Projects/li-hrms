@@ -283,10 +283,35 @@ function applyHalfFullDayOdWaiverFlags(day) {
   return { lateInWaved, earlyOutWaved };
 }
 
+/** Half/full-day leave waiver flags (non-sandwich approved leaves). */
+function applyHalfFullDayLeaveWaiverFlags(day) {
+  let lateInWaved = !!day?.lateInWaved;
+  let earlyOutWaved = !!day?.earlyOutWaved;
+  for (const l of day?.leaves || []) {
+    if (!l || l._sandwichLop) continue;
+    const u =
+      l.segmentDaysOnDate != null
+        ? Number(l.segmentDaysOnDate)
+        : l.isHalfDay
+          ? 0.5
+          : Number(l.numberOfDays) || 1;
+    if (u >= 1 - 1e-6 && !l.isHalfDay) {
+      lateInWaved = true;
+      earlyOutWaved = true;
+    } else if (String(l.halfDayType || 'first_half').trim() === 'second_half') {
+      earlyOutWaved = true;
+    } else {
+      lateInWaved = true;
+    }
+  }
+  return { lateInWaved, earlyOutWaved };
+}
+
 /** Combined late/early waiver for summary, deductions, and pay register. */
 const resolveDayLateEarlyWaiver = (day) => {
-  const flags = applyHalfFullDayOdWaiverFlags(day);
-  return resolveHourOdLateEarlyWaiver({ ...day, ...flags });
+  const odFlags = applyHalfFullDayOdWaiverFlags(day);
+  const leaveFlags = applyHalfFullDayLeaveWaiverFlags({ ...day, ...odFlags });
+  return resolveHourOdLateEarlyWaiver({ ...day, ...leaveFlags });
 };
 
 module.exports = {

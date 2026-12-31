@@ -1059,6 +1059,8 @@ async function calculateMonthlySummary(employeeId, emp_no, year, monthNumber, pe
           }
         }
       }
+      if (approvedLeaveCovFirst > 0) day.lateInWaved = true;
+      if (approvedLeaveCovSecond > 0) day.earlyOutWaved = true;
       // Roster non-working half still present after leave resolution (OD on a holiday/week-off half
       // is compensatory-off, not an OD attendance credit — mirror the full-day WO/HOL exclusion).
       const rosterNwFirst = day.rosterFirstHalfHOL || day.rosterFirstHalfWO ? 0.5 : 0;

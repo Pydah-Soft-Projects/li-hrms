@@ -10,6 +10,7 @@ const {
   overlapMinuteRanges,
   hoursOdWaivesLateIn,
   hoursOdWaivesEarlyOut,
+  resolveDayLateEarlyWaiver,
 } = require('../hoursOdOverlapUtils');
 
 function test(name, fn) {
@@ -109,6 +110,46 @@ test('hour OD does not waive late when gap overlap is less than late minutes', (
     }),
     false
   );
+});
+
+test('second_half approved leave waives earlyOutWaved only', () => {
+  const w = resolveDayLateEarlyWaiver({
+    leaves: [{ isHalfDay: true, halfDayType: 'second_half', numberOfDays: 0.5 }],
+    ods: [],
+    attendance: null,
+  });
+  assert.strictEqual(w.earlyOutWaved, true);
+  assert.strictEqual(w.lateInWaved, false);
+});
+
+test('first_half approved leave waives lateInWaved only', () => {
+  const w = resolveDayLateEarlyWaiver({
+    leaves: [{ isHalfDay: true, halfDayType: 'first_half', numberOfDays: 0.5 }],
+    ods: [],
+    attendance: null,
+  });
+  assert.strictEqual(w.lateInWaved, true);
+  assert.strictEqual(w.earlyOutWaved, false);
+});
+
+test('full-day approved leave waives both lateInWaved and earlyOutWaved', () => {
+  const w = resolveDayLateEarlyWaiver({
+    leaves: [{ isHalfDay: false, numberOfDays: 1 }],
+    ods: [],
+    attendance: null,
+  });
+  assert.strictEqual(w.lateInWaved, true);
+  assert.strictEqual(w.earlyOutWaved, true);
+});
+
+test('policy sandwich leave does not waive lateInWaved or earlyOutWaved', () => {
+  const w = resolveDayLateEarlyWaiver({
+    leaves: [{ isHalfDay: false, numberOfDays: 1, _sandwichLop: true }],
+    ods: [],
+    attendance: null,
+  });
+  assert.strictEqual(w.lateInWaved, false);
+  assert.strictEqual(w.earlyOutWaved, false);
 });
 
 console.log('done');

@@ -344,17 +344,38 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
           const minimumDuration = rulesTemp.minimumDuration || 0;
 
           const OD = require('../../leaves/model/OD');
+          const Leave = require('../../leaves/model/Leave');
+          const LeaveSplit = require('../../leaves/model/LeaveSplit');
+          const { buildAttendanceLeaveInfoForDate } = require('../../shared/utils/leaveDayRangeUtils');
           const startDate = new Date(`${startStr}T00:00:00+05:30`);
           const endDate = new Date(`${endStr}T23:59:59+05:30`);
-          const approvedODs = await OD.find({
-            employeeId,
-            status: 'approved',
-            isActive: true,
-            fromDate: { $lte: endDate },
-            toDate: { $gte: startDate },
-          })
-            .select('fromDate toDate odType_extended isHalfDay halfDayType odStartTime odEndTime numberOfDays')
-            .lean();
+          const [approvedODs, approvedLeaves, approvedLeaveSplits] = await Promise.all([
+            OD.find({
+              employeeId,
+              status: 'approved',
+              isActive: true,
+              fromDate: { $lte: endDate },
+              toDate: { $gte: startDate },
+            })
+              .select('fromDate toDate odType_extended isHalfDay halfDayType odStartTime odEndTime numberOfDays')
+              .lean(),
+            Leave.find({
+              employeeId,
+              status: 'approved',
+              isActive: true,
+              fromDate: { $lte: endDate },
+              toDate: { $gte: startDate },
+            })
+              .select('fromDate toDate isHalfDay halfDayType fromIsHalfDay fromHalfDayType toIsHalfDay toHalfDayType leaveType leaveNature numberOfDays')
+              .lean(),
+            LeaveSplit.find({
+              employeeId,
+              status: 'approved',
+              date: { $gte: startDate, $lte: endDate },
+            })
+              .select('leaveId date isHalfDay halfDayType numberOfDays leaveType leaveNature')
+              .lean(),
+          ]);
 
           const odsByDate = new Map();
           for (const od of approvedODs) {
@@ -363,6 +384,32 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
             for (const dStr of getAllDatesInRange(odStart, odEnd)) {
               if (!odsByDate.has(dStr)) odsByDate.set(dStr, []);
               odsByDate.get(dStr).push(od);
+            }
+          }
+
+          const leaveSplitKeys = new Set();
+          const leavesByDate = new Map();
+          for (const split of approvedLeaveSplits) {
+            const dStr = extractISTComponents(split.date).dateStr;
+            if (split?.leaveId) leaveSplitKeys.add(`${String(split.leaveId)}_${dStr}`);
+            if (!leavesByDate.has(dStr)) leavesByDate.set(dStr, []);
+            leavesByDate.get(dStr).push({
+              isHalfDay: Boolean(split.isHalfDay),
+              halfDayType: split.halfDayType || null,
+              numberOfDays: Number(split.numberOfDays) || (split.isHalfDay ? 0.5 : 1),
+              segmentDaysOnDate: Number(split.numberOfDays) || (split.isHalfDay ? 0.5 : 1),
+            });
+          }
+          for (const lv of approvedLeaves) {
+            const lvStart = extractISTComponents(lv.fromDate).dateStr;
+            const lvEnd = extractISTComponents(lv.toDate).dateStr;
+            const lvId = lv?._id != null ? String(lv._id) : '';
+            for (const dStr of getAllDatesInRange(lvStart, lvEnd)) {
+              if (lvId && leaveSplitKeys.has(`${lvId}_${dStr}`)) continue;
+              const info = buildAttendanceLeaveInfoForDate(lv, dStr);
+              if (!info) continue;
+              if (!leavesByDate.has(dStr)) leavesByDate.set(dStr, []);
+              leavesByDate.get(dStr).push(info);
             }
           }
 
@@ -384,6 +431,7 @@ async function calculateAttendanceDeduction(employeeId, month, departmentId, per
 
             const waiver = resolveDayLateEarlyWaiver({
               ods: odsByDate.get(record.date) || [],
+              leaves: leavesByDate.get(record.date) || [],
               attendance: record,
             });
             if (dayLate > 0 && dayLate >= minimumDuration && !waiver.lateInWaved) lateInsCount++;

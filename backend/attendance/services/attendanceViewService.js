@@ -98,7 +98,36 @@ function compactOdInfo(odInfo, full = false) {
   };
 }
 
-function slimShiftForTable(shift) {
+function resolveCellLateEarlyWaiver({ hasLeave, leaveInfo, hasOD, odInfo }) {
+  let lateInWaved = false;
+  let earlyOutWaved = false;
+
+  if (hasLeave && leaveInfo && !leaveInfo._sandwichLop) {
+    if (leaveInfo.isHalfDay) {
+      const ht = String(leaveInfo.halfDayType || 'first_half').trim();
+      if (ht === 'second_half') earlyOutWaved = true;
+      else lateInWaved = true;
+    } else {
+      lateInWaved = true;
+      earlyOutWaved = true;
+    }
+  }
+
+  if (hasOD && odInfo && String(odInfo.odType_extended || '') !== 'hours') {
+    if (odInfo.isHalfDay || String(odInfo.odType_extended || '') === 'half_day') {
+      const ht = String(odInfo.halfDayType || 'first_half').trim();
+      if (ht === 'second_half') earlyOutWaved = true;
+      else lateInWaved = true;
+    } else {
+      lateInWaved = true;
+      earlyOutWaved = true;
+    }
+  }
+
+  return { lateInWaved, earlyOutWaved };
+}
+
+function slimShiftForTable(shift, waiver = {}) {
   if (!shift) return null;
   const sid = shift.shiftId;
   const shiftMeta =
@@ -114,8 +143,8 @@ function slimShiftForTable(shift) {
     workingHours: shift.workingHours,
     otHours: shift.otHours,
     extraHours: shift.extraHours,
-    earlyOutMinutes: shift.earlyOutMinutes,
-    lateInMinutes: shift.lateInMinutes,
+    earlyOutMinutes: waiver.earlyOutWaved ? null : shift.earlyOutMinutes,
+    lateInMinutes: waiver.lateInWaved ? null : shift.lateInMinutes,
     payableShift: shift.payableShift,
     shiftSegments: shift.shiftSegments,
   };
@@ -240,6 +269,9 @@ function buildDailyCell(mode, ctx) {
 
   const m = normalizeViewMode(mode);
   const status = statusInfo.status;
+  const waiver = resolveCellLateEarlyWaiver({ hasLeave, leaveInfo, hasOD, odInfo });
+  const lateInMinutes = waiver.lateInWaved ? 0 : (record?.totalLateInMinutes || 0);
+  const earlyOutMinutes = waiver.earlyOutWaved ? 0 : (record?.totalEarlyOutMinutes || 0);
   const base = {
     date: dateStr,
     status,
@@ -252,8 +284,8 @@ function buildDailyCell(mode, ctx) {
   if (m === 'present_absent') {
     return {
       ...base,
-      isLateIn: (record?.totalLateInMinutes || 0) > 0,
-      isEarlyOut: (record?.totalEarlyOutMinutes || 0) > 0,
+      isLateIn: lateInMinutes > 0,
+      isEarlyOut: earlyOutMinutes > 0,
       leaveInfo: hasLeave ? compactLeaveInfo(leaveInfo) : null,
       odInfo: hasOD ? compactOdInfo(odInfo) : null,
       isEdited: record?.isEdited || false,
@@ -277,14 +309,14 @@ function buildDailyCell(mode, ctx) {
   }
 
   if (m === 'in_out') {
-    const shifts = Array.isArray(record?.shifts) ? record.shifts.map(slimShiftForTable).filter(Boolean) : [];
+    const shifts = Array.isArray(record?.shifts) ? record.shifts.map((s) => slimShiftForTable(s, waiver)).filter(Boolean) : [];
     return {
       ...base,
       shifts,
       shiftId: shifts[0]?.shiftId || null,
       totalHours: record?.totalWorkingHours ?? null,
-      isLateIn: (record?.totalLateInMinutes || 0) > 0,
-      isEarlyOut: (record?.totalEarlyOutMinutes || 0) > 0,
+      isLateIn: lateInMinutes > 0,
+      isEarlyOut: earlyOutMinutes > 0,
     };
   }
 
@@ -311,14 +343,14 @@ function buildDailyCell(mode, ctx) {
       !approvedOtForDate && segmentExtra > 0 && mergedPolicyForEmp
         ? applyOtHoursPolicy(segmentExtra, mergedPolicyForEmp)
         : null;
-    const shifts = Array.isArray(record?.shifts) ? record.shifts.map(slimShiftForTable).filter(Boolean) : [];
+    const shifts = Array.isArray(record?.shifts) ? record.shifts.map((s) => slimShiftForTable(s, waiver)).filter(Boolean) : [];
     return {
       ...base,
       totalHours: record?.totalWorkingHours ?? null,
-      lateInMinutes: record?.totalLateInMinutes || 0,
-      earlyOutMinutes: record?.totalEarlyOutMinutes || 0,
-      isLateIn: (record?.totalLateInMinutes || 0) > 0,
-      isEarlyOut: (record?.totalEarlyOutMinutes || 0) > 0,
+      lateInMinutes,
+      earlyOutMinutes,
+      isLateIn: lateInMinutes > 0,
+      isEarlyOut: earlyOutMinutes > 0,
       shiftId: shifts[0]?.shiftId || null,
       shifts,
       expectedHours: record?.totalExpectedHours || shifts[0]?.shiftId?.duration || 0,
@@ -344,7 +376,7 @@ function buildDailyCell(mode, ctx) {
   }
 
   // complete — at-a-glance day cell (shift, hours, late/early, edit flag) + summary inputs
-  const shifts = Array.isArray(record?.shifts) ? record.shifts.map(slimShiftForTable).filter(Boolean) : [];
+  const shifts = Array.isArray(record?.shifts) ? record.shifts.map((s) => slimShiftForTable(s, waiver)).filter(Boolean) : [];
   const segmentExtra = getSegmentCumulativeExtraHours(record);
   const slabPreview =
     !approvedOtForDate && segmentExtra > 0 && mergedPolicyForEmp
@@ -354,10 +386,10 @@ function buildDailyCell(mode, ctx) {
   return {
     ...base,
     totalHours: resolveWorkedHoursForCompleteCell(record),
-    lateInMinutes: record?.totalLateInMinutes || 0,
-    earlyOutMinutes: record?.totalEarlyOutMinutes || 0,
-    isLateIn: (record?.totalLateInMinutes || 0) > 0,
-    isEarlyOut: (record?.totalEarlyOutMinutes || 0) > 0,
+    lateInMinutes,
+    earlyOutMinutes,
+    isLateIn: lateInMinutes > 0,
+    isEarlyOut: earlyOutMinutes > 0,
     shiftId: shifts[0]?.shiftId || null,
     shifts,
     expectedHours:
@@ -597,6 +629,14 @@ exports.getCalendarViewData = async (employee, year, month) => {
     const approvedOtForDate = approvedOtByDate.get(String(record.date));
     const segmentExtra = getSegmentCumulativeExtraHours(record);
     const slabPreview = segmentExtra > 0 ? applyOtHoursPolicy(segmentExtra, mergedPolicy) : null;
+    const cellWaiver = resolveCellLateEarlyWaiver({
+      hasLeave,
+      leaveInfo: leaveMap[record.date] || null,
+      hasOD,
+      odInfo,
+    });
+    const lateInMinutes = cellWaiver.lateInWaved ? 0 : (record.totalLateInMinutes || 0);
+    const earlyOutMinutes = cellWaiver.earlyOutWaved ? 0 : (record.totalEarlyOutMinutes || 0);
     attendanceMap[record.date] = {
       date: record.date,
       // Map from first/last shift for display, or use shifts array in frontend
@@ -606,10 +646,10 @@ exports.getCalendarViewData = async (employee, year, month) => {
       payableShifts: record.payableShifts || 0,
       shiftId: record.shifts && record.shifts.length > 0 ? record.shifts[0].shiftId : null,
       shiftName: record.shifts && record.shifts.length > 0 && record.shifts[0].shiftId ? record.shifts[0].shiftId.name : null,
-      isLateIn: record.totalLateInMinutes > 0,
-      isEarlyOut: record.totalEarlyOutMinutes > 0,
-      lateInMinutes: record.totalLateInMinutes || 0,
-      earlyOutMinutes: record.totalEarlyOutMinutes || 0,
+      isLateIn: lateInMinutes > 0,
+      isEarlyOut: earlyOutMinutes > 0,
+      lateInMinutes,
+      earlyOutMinutes,
       earlyOutDeduction: record.earlyOutDeduction || null,
       expectedHours: record.totalExpectedHours || (record.shifts && record.shifts.length > 0 && record.shifts[0].shiftId ? record.shifts[0].shiftId.duration : null),
       otHours: approvedOtForDate?.considered ?? Math.max(record.otHours || 0, record.totalOTHours || 0),
